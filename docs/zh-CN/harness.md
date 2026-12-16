@@ -5,7 +5,7 @@
 harness 命令是一个参数。第一个词指定 harness：`claude`、`codex`、`pi` 或 `cursor-agent`（`claude-code` 这样的别名和相近的拼写也可以）。其余是 harness 自身的选项，随每条消息原样传给它。用 `'…'` 或 `"…"` 把它括起来：在 `"…"` 中，你的 shell 会在 volo 看到之前展开 `$HOME` 之类的变量，在 `'…'` 中则不会，而 volo 什么都不展开。volo 自己的选项放在引号外面，前后都可以：
 
 ```sh
-volo up 'claude --model opus --permission-mode acceptEdits' --name mile -d
+volo up 'claude --model opus --permission-mode acceptEdits' --name app -d
 volo up --name build "codex -s workspace-write -c model_reasoning_effort=high"
 ```
 
@@ -65,17 +65,17 @@ volo pi -c                    # or: volo claude -c
 `-c` 继续这个文件夹最近的 session，对话从你离开的地方接着进行；打开后用 `/resume` 可以选更早的 session。volo 最先打印的几行说明 session 在哪里：
 
 ```
-volo: mile@laptop, in the chat at https://my.volo.science/#mile-laptop
+volo: app@laptop, in the chat at https://my.volo.science/#app-laptop
 ```
 
-agent 叫 `mile`，以文件夹命名；用 `--name` 可以给它起自己的名字。如果地址是 `http://localhost:…`，说明这台机器没有登录 volo cloud，session 只在这台机器的聊天里：运行 `volo login` 后重新启动，就能从手机联系它。`volo ls` 显示它时，harness 后面带有 `(terminal)`。
+agent 叫 `app`，以文件夹命名；用 `--name` 可以给它起自己的名字。如果地址是 `http://localhost:…`，说明这台机器没有登录 volo cloud，session 只在这台机器的聊天里：运行 `volo login` 后重新启动，就能从手机联系它。`volo ls` 显示它时，harness 后面带有 `(terminal)`。
 
 本节其余部分是细节。
 
 `volo up` 为每条消息运行一次 harness，终端前没有人；`volo claude` 和 `volo pi` 接入你自己操作的 session。Claude Code：
 
 ```sh
-volo claude --model opus                 # the agent is named after the folder: mile
+volo claude --model opus                 # the agent is named after the folder: app
 volo claude --name api --model opus      # the agent and the session are both api
 ```
 
@@ -88,7 +88,7 @@ Claude Code 和没有 volo 时一样，在你的终端和文件夹里运行；�
 - **房间不会打扰它。** 房间会拒绝它，因为房间的轮次会输入到你正在操作的 session 里。要把它的工作带进房间，用 `volo up 'claude --resume <id>'` 继续这个 session（见[继续在别处开始的 session](#continue-a-session-you-started-elsewhere)）。
 - **你退出时**，`volo claude` 以 Claude Code 的退出码结束，聊天页显示 session 已关闭。期间发来的消息会等待这个 agent 的下一个 session，最多 7 天。
 
-agent 以文件夹命名（`~/code/mile` 里是 `mile`）。在那里再次启动 `volo claude` 会沿用它，`-c` 和 `--resume` 也一样；同时打开的第二个 session 叫 `mile-claude`，再往后是 `mile-claude-2`。`--name` 同时为 agent 和 session 命名，放在 `claude` 这个词前后都可以，`-n` 也一样。`--machine` 和 `--messages-only` 也可以放在任意一侧。`volo up` 的 agent 不会成为 `volo claude` 的 agent，反过来也一样：如果 `mile` 是这样的 agent，session 会用下一个名称，而为它指定 `--name` 会被拒绝。`--turn-timeout` 不适用：一轮在你的终端里要多久就是多久。
+agent 以文件夹命名（`~/code/app` 里是 `app`）。在那里再次启动 `volo claude` 会沿用它，`-c` 和 `--resume` 也一样；同时打开的第二个 session 叫 `app-claude`，再往后是 `app-claude-2`。`--name` 同时为 agent 和 session 命名，放在 `claude` 这个词前后都可以，`-n` 也一样。`--machine` 和 `--messages-only` 也可以放在任意一侧。`volo up` 的 agent 不会成为 `volo claude` 的 agent，反过来也一样：如果 `app` 是这样的 agent，session 会用下一个名称，而为它指定 `--name` 会被拒绝。`--turn-timeout` 不适用：一轮在你的终端里要多久就是多久。
 
 volo 给 `claude` 加上的选项：
 
@@ -111,7 +111,7 @@ alias claude='volo claude'
 Pi：
 
 ```sh
-volo pi -c                               # continues the folder's last session, as the agent mile
+volo pi -c                               # continues the folder's last session, as the agent app
 volo pi --name api --model deepseek-v4-pro
 ```
 

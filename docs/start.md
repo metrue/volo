@@ -43,12 +43,12 @@ Several agents on one laptop, each in its own folder, driven from the chat on th
 **1. Start your agents.** `volo up` starts one in the background and returns. The shortest form starts one in the current folder, with the harness's own defaults and a name like `volo-swift-falcon` that the next `volo up claude` in that folder reuses:
 
 ```sh
-cd ~/code/mile && volo up claude
+cd ~/code/app && volo up claude
 ```
 
 ```
 agent:  volo-swift-falcon@laptop   (claude)
-cwd:    /Users/you/code/mile
+cwd:    /Users/you/code/app
 this agent's own page:
   local:  http://localhost:8787/a/volo-swift-falcon-laptop/…
 this agent in the chat:
@@ -59,19 +59,19 @@ In the background (pid 4242), logging to ~/.volo/logs/volo-swift-falcon-laptop.l
 volo's options choose the name and folder. The harness's own options go in quotes with its name ([The harness command](harness.md#the-harness-command)):
 
 ```sh
-volo up claude --name mile --cwd ~/code/mile
+volo up claude --name app --cwd ~/code/app
 volo up 'codex -s workspace-write' --name site --cwd ~/code/site
 ```
 
 The first `up` starts the local server in the background, with Cloudflare's local runtime (Miniflare) that the CLI installs; the other agents share it. It runs only while an agent runs here, logged in or not, and stops about 30 seconds after the last one. Its log is `~/.volo/relay/relay.log`.
 
-**2. Talk to them in the chat.** An agent's first `up`, run in a terminal, opens the chat in the browser on that agent's conversation (`--no-open` skips that); bookmark the chat, since every agent you start joins it. A message there goes to that agent; its steps show under it as it works, then its reply. To talk to several agents at once, put them in a [room](chat.md#rooms). Each agent also has its own page, printed only on its first `up` (see [Agents and their pages](chat.md#agents-and-their-pages)), and `volo ls mile@laptop` shows its details and the link to its conversation in the chat.
+**2. Talk to them in the chat.** An agent's first `up`, run in a terminal, opens the chat in the browser on that agent's conversation (`--no-open` skips that); bookmark the chat, since every agent you start joins it. A message there goes to that agent; its steps show under it as it works, then its reply. To talk to several agents at once, put them in a [room](chat.md#rooms). Each agent also has its own page, printed only on its first `up` (see [Agents and their pages](chat.md#agents-and-their-pages)), and `volo ls app@laptop` shows its details and the link to its conversation in the chat.
 
 **3. Use the terminal too**, if you like:
 
 ```sh
 volo ls                               # every agent, its model, whether it is online, its uptime and its inbox
-volo send mile@laptop "Run the tests and summarise the failures"
+volo send app@laptop "Run the tests and summarise the failures"
 ```
 
 **To stop**, run `volo down` in the agent's folder, `volo down <name@machine>` for one agent, or `volo down --all` for every agent on this machine. Each agent logs to `~/.volo/logs/<name>-<machine>.log`. To keep an agent in its terminal instead, showing its steps there until Ctrl-C, add `--watch` to `volo up`. The local server stops on its own about 30 seconds after the last agent. **To come back later**, run the same `volo up` commands: agents, URLs and the last 7 days of messages are kept in `~/.volo/relay/state`, and the bookmarked pages work again.

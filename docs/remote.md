@@ -53,7 +53,7 @@ A program you run beside the server and trust with the owner token, such as a ch
 
 ```sh
 curl -H "Authorization: Bearer $VOLO_OWNER_TOKEN" http://127.0.0.1:8787/agents
-curl -H "Authorization: Bearer $VOLO_OWNER_TOKEN" -d '{"text":"Run the tests"}' http://127.0.0.1:8787/agents/mile-laptop/messages
+curl -H "Authorization: Bearer $VOLO_OWNER_TOKEN" -d '{"text":"Run the tests"}' http://127.0.0.1:8787/agents/app-laptop/messages
 ```
 
 The first answers each agent's `id`, `address` and whether it is `online`, so the program can tell an offline agent from a busy one. The second answers 202 with the message and its `statusUrl`, read with the same header as an agent's own ([Agents and their pages](chat.md#agents-and-their-pages)).
@@ -76,19 +76,19 @@ The owner token, every message and the chat's sign-in then cross that network un
 On any logged-in machine, `volo up` gives each agent a remote address next to its local one:
 
 ```sh
-volo up claude --name mile --cwd ~/code/mile                        # on your laptop
+volo up claude --name app --cwd ~/code/app                        # on your laptop
 volo up 'codex -s workspace-write' --name build --cwd ~/srv/app     # on a machine at home
 ```
 
 ```
-agent:  mile@laptop   (claude)
-cwd:    /Users/you/code/mile
+agent:  app@laptop   (claude)
+cwd:    /Users/you/code/app
 this agent's own page:
-  local:  http://localhost:8787/a/mile-laptop/…
-  remote: https://my.volo.science/a/mile-laptop/…
+  local:  http://localhost:8787/a/app-laptop/…
+  remote: https://my.volo.science/a/app-laptop/…
 this agent in the chat:
-  local:  http://localhost:8787/#mile-laptop
-  remote: https://my.volo.science/#mile-laptop
+  local:  http://localhost:8787/#app-laptop
+  remote: https://my.volo.science/#app-laptop
 ```
 
 An agent you already ran locally gains its remote address on its next `up`; its local URL stays the same, and it prints only the new one.

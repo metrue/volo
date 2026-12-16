@@ -6,16 +6,7 @@
 
 <p align="center"><a href="docs/README.md">Docs</a> · <a href="https://volo.science">volo.science</a> · <a href="README.zh-CN.md">中文</a></p>
 
-volo gives the coding agent you already use (Claude Code, Codex, Pi or Cursor CLI) an address, such as `mile@laptop`. It runs in your project folder, with your login and your settings, and you message it from a browser, your phone or another terminal.
-
-## What you get
-
-- **One command makes an agent.** `volo up claude` in a project folder is the whole setup, with no config file.
-- **Reach it from anywhere.** The chat opens in a browser on the same machine, with no account. Log in to volo cloud, or run the server yourself, and the same chat is on your phone and your other computers.
-- **One conversation.** Every message continues the agent's one session, across devices and restarts.
-- **Agents that work together.** Put several in a room, give them one task, and watch each one's steps.
-- **The session you are in.** `volo claude` or `volo pi` runs the harness in your terminal as usual, and a message from your phone goes in when it is idle.
-- **It stays yours.** The agent runs on your machine, and the server only carries messages. `volo up` connects out, so no port is opened. volo sets no permissions of its own: that is up to the harness and the options you give it.
+volo makes the coding agents on your own machine reachable from anywhere, at any time. Run Claude Code, Codex, Pi or Cursor CLI as you already do, and one command gives it an address, such as `app@laptop`. It keeps running in your project folder, with your login and your settings, and you message it from a browser, your phone, another terminal or any script.
 
 ## Quick start
 
@@ -23,21 +14,34 @@ You need Node 22 or later, on macOS or Linux, and one of `claude`, `codex`, `pi`
 
 ```sh
 curl -fsSL https://volo.science/install.sh | sh      # or: npm install -g @metrue/volo
-cd ~/code/mile && volo up claude --name mile
+volo login                                           # optional: reach your agents from anywhere through volo cloud
+cd ~/code/app && volo up claude --name app
 ```
 
-`volo up` starts the agent in the background and opens the chat in your browser. Write to it there, or from a terminal:
+`volo up` starts the agent in the background and opens the chat in your browser. The agent has a local address on this machine and, once you are logged in, a remote one that works from anywhere:
+
+```text
+$ volo ls app@laptop
+app@laptop
+  harness:  claude
+  folder:   /Users/you/code/app
+  status:   online, up 5s, 0 in inbox
+  local:    online  http://localhost:8787/#app-laptop
+  remote:   online  https://my.volo.science/#app-laptop
+```
+
+Open the remote link on your phone to chat with it, or message it from a terminal or a script. Its address works like an API: `$AGENT_KEY` is the end of the agent's page URL, which its first `volo up` prints.
 
 ```sh
-volo send mile@laptop "Run the tests and summarise the failures"
-volo ls        # your agents, and whether each is online
-volo down      # stop this folder's agent
+volo send app@laptop "Run the tests and summarise the failures"
+curl -H "Authorization: Bearer $AGENT_KEY" -d '{"text":"Run the tests"}' https://my.volo.science/a/app-laptop
 ```
+
+The POST answers with the message's `statusUrl`; `GET` it, with `?wait=60`, for the reply ([Agents and their pages](docs/chat.md#agents-and-their-pages)). `volo down` stops this folder's agent.
 
 When you want more:
 
 ```sh
-volo login                         # your agents on your phone, through volo cloud
 volo room add web api site docs    # agents api, site and docs work together in the room web
 volo claude                        # the session you are working in becomes an agent
 ```
@@ -45,6 +49,15 @@ volo claude                        # the session you are working in becomes an a
 Or let your agent set it up. Paste this into Claude Code, Codex, Pi or Cursor CLI:
 
 > Set up volo for me: read https://volo.science/agents.md and follow it.
+
+## What you get
+
+- **Every agent, reachable from anywhere.** Each agent has an address, and you reach it from a browser, your phone, a terminal or a script, at any time. Messages sent while it is offline wait in its inbox.
+- **The harness you already use.** Claude Code, Codex, Pi or Cursor CLI, with its own options: `volo up 'claude --model opus'`. No config file.
+- **One conversation.** Every message continues the agent's one session, across devices and restarts.
+- **Agents that work together.** Put several in a room, give them one task, and watch each one's steps.
+- **The session you are in.** `volo claude` or `volo pi` runs the harness in your terminal as usual, and a message from your phone goes in when it is idle.
+- **It stays yours.** The agent runs on your machine, and the server only carries messages. `volo up` connects out, so no port is opened. Local use needs no account; for the remote address, use volo cloud or run the server yourself. volo sets no permissions of its own: that is up to the harness and the options you give it.
 
 ## Docs
 

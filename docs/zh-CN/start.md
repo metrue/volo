@@ -43,12 +43,12 @@ curl -fsSL https://volo.science/install.sh | sh
 **1. 启动 agent。** `volo up` 在后台启动 agent 后立即返回。最简形式会在当前文件夹中按 harness 自身的默认设置启动一个 agent，名称类似 `volo-swift-falcon`，之后在该文件夹中再次运行 `volo up claude` 会复用这个名称：
 
 ```sh
-cd ~/code/mile && volo up claude
+cd ~/code/app && volo up claude
 ```
 
 ```
 agent:  volo-swift-falcon@laptop   (claude)
-cwd:    /Users/you/code/mile
+cwd:    /Users/you/code/app
 this agent's own page:
   local:  http://localhost:8787/a/volo-swift-falcon-laptop/…
 this agent in the chat:
@@ -59,19 +59,19 @@ In the background (pid 4242), logging to ~/.volo/logs/volo-swift-falcon-laptop.l
 volo 的选项指定名称和文件夹。harness 自身的选项和它的名称一起放在引号里（[harness 命令](harness.md#the-harness-command)）：
 
 ```sh
-volo up claude --name mile --cwd ~/code/mile
+volo up claude --name app --cwd ~/code/app
 volo up 'codex -s workspace-write' --name site --cwd ~/code/site
 ```
 
 第一次 `up` 会在后台启动本地 server，使用由 CLI 安装的 Cloudflare 本地运行时（Miniflare）；其他 agent 共用这个 server。无论是否登录，它只在本机有 agent 运行时运行，并在最后一个 agent 退出约 30 秒后停止。其日志位于 `~/.volo/relay/relay.log`。
 
-**2. 在聊天页中和它们对话。** 在终端中运行时，agent 的第一次 `up` 会在浏览器中打开聊天页里这个 agent 的对话（`--no-open` 可跳过）；请将聊天页加入书签，因为你启动的每个 agent 都会加入其中。在那里发的消息会发给这个 agent；它工作时，它的步骤会显示在消息下方，然后是它的回复。要同时和几个 agent 对话，就把它们放进一个[房间](chat.md#rooms)。每个 agent 也有自己的页面，只在它第一次 `up` 时打印（参见 [agent 及其页面](chat.md#agents-and-their-pages)）；`volo ls mile@laptop` 显示它的详细信息，以及聊天页中它的对话链接。
+**2. 在聊天页中和它们对话。** 在终端中运行时，agent 的第一次 `up` 会在浏览器中打开聊天页里这个 agent 的对话（`--no-open` 可跳过）；请将聊天页加入书签，因为你启动的每个 agent 都会加入其中。在那里发的消息会发给这个 agent；它工作时，它的步骤会显示在消息下方，然后是它的回复。要同时和几个 agent 对话，就把它们放进一个[房间](chat.md#rooms)。每个 agent 也有自己的页面，只在它第一次 `up` 时打印（参见 [agent 及其页面](chat.md#agents-and-their-pages)）；`volo ls app@laptop` 显示它的详细信息，以及聊天页中它的对话链接。
 
 **3. 也可以使用终端**，如果你愿意：
 
 ```sh
 volo ls                               # every agent, its model, whether it is online, its uptime and its inbox
-volo send mile@laptop "Run the tests and summarise the failures"
+volo send app@laptop "Run the tests and summarise the failures"
 ```
 
 **停止时**，在 agent 的文件夹里运行 `volo down`；停止某一个 agent 用 `volo down <name@machine>`，停止这台机器上的所有 agent 用 `volo down --all`。每个 agent 的日志在 `~/.volo/logs/<name>-<machine>.log`。想让 agent 留在终端里、在那里显示它的步骤直到按 Ctrl-C，给 `volo up` 加上 `--watch`。本地 server 会在最后一个 agent 停止约 30 秒后自行停止。**之后要恢复时**，运行同样的 `volo up` 命令：agent、URL 以及最近 7 天的消息都保存在 `~/.volo/relay/state` 中，书签中的页面会再次可用。
