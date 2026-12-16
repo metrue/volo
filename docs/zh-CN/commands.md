@@ -10,6 +10,7 @@
 | `volo send <name@machine> [<text>] [--file <path>]... [--json]` | 发送一条消息并打印回复；agent 有本地地址时经由本地 server 发送。`--file` 附上一个文件，最多 5 个，每个不超过 10 MB。`--no-wait` 在消息排队后即返回。`--json` 打印消息的 `id`、`status`，以及它的 `reply` 或 `error`。 |
 | `volo rotate <name@machine>` | 为两个地址签发并打印新的 URL；旧 URL 随即失效。 |
 | `volo down [<name@machine>] [--all]` | 让这个文件夹的 agent 下线，或者指定的那一个，或者这台机器上所有 `volo up` 的 agent。它们保留名称、页面和对话，`volo up` 会让它们恢复。用 `volo claude` 或 `volo pi` 打开的 session 在它的终端里退出。 |
+| `volo logs [<name@machine>] [-f] [-n <lines>]` | 打印这个文件夹的 agent（或指定的那一个）日志的最后 50 行：每条消息到达的时刻、agent 的步骤，以及每一轮如何结束。`-f` 会持续打印 agent 新写入的内容，直到按 Ctrl-C；`-n` 设定行数。agent 在后台运行时，或作为用 `volo claude` 或 `volo pi` 打开的 session 运行时，会写日志；加了 `--watch` 时，它的步骤显示在那个终端里。 |
 | `volo rm <name@machine>` | 先让该 agent 下线，再从两个 server 删除它及其消息。 |
 | `volo room [--json]` | 列出你的[房间](chat.md#rooms)：每个房间里的 agent、谁在工作，以及你上一条消息之后已进行的轮数。`--json` 以 JSON 打印它们，每个房间注明所在的 server。 |
 | `volo room add <room> <agent>...` | 把 agent 移进一个房间，房间不存在时新建。agent 写作 `api`，两台机器上有同名 agent 时写作 `api@laptop`。 |

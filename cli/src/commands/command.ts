@@ -42,6 +42,8 @@ export const USAGE = `usage: volo <command>
      --watch keeps it in this terminal, showing its steps, until Ctrl-C
   down [<name@machine>] [--all]  take this folder's agents offline, or the one named, or all on this machine; they
      keep their names, pages and conversations for the next up
+  logs [<name@machine>] [-f] [-n <lines>]  print the end of the log of this folder's agent, or of the one named, as it
+     runs in the background; -f keeps printing what it adds, -n sets how many lines (50)
   [--name <name>] [--machine <m>] [--messages-only] claude|pi [<its options>]
      run Claude Code or Pi here as usual, as an agent: messages from the chat come in while it is idle, and turns typed
      in it are copied to the chat (--messages-only keeps them here)

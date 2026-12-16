@@ -74,7 +74,7 @@ volo ls                               # every agent, its model, whether it is on
 volo send app@laptop "Run the tests and summarise the failures"
 ```
 
-**停止时**，在 agent 的文件夹里运行 `volo down`；停止某一个 agent 用 `volo down <name@machine>`，停止这台机器上的所有 agent 用 `volo down --all`。每个 agent 的日志在 `~/.volo/logs/<name>-<machine>.log`。想让 agent 留在终端里、在那里显示它的步骤直到按 Ctrl-C，给 `volo up` 加上 `--watch`。本地 server 会在最后一个 agent 停止约 30 秒后自行停止。**之后要恢复时**，运行同样的 `volo up` 命令：agent、URL 以及最近 7 天的消息都保存在 `~/.volo/relay/state` 中，书签中的页面会再次可用。
+**停止时**，在 agent 的文件夹里运行 `volo down`；停止某一个 agent 用 `volo down <name@machine>`，停止这台机器上的所有 agent 用 `volo down --all`。每个 agent 的日志在 `~/.volo/logs/<name>-<machine>.log`：在它的文件夹里运行 `volo logs` 会打印日志的末尾，`volo logs -f` 会持续跟随它。想让 agent 留在终端里、在那里显示它的步骤直到按 Ctrl-C，给 `volo up` 加上 `--watch`。本地 server 会在最后一个 agent 停止约 30 秒后自行停止。**之后要恢复时**，运行同样的 `volo up` 命令：agent、URL 以及最近 7 天的消息都保存在 `~/.volo/relay/state` 中，书签中的页面会再次可用。
 
 注意：
 
