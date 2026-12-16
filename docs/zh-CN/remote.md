@@ -41,7 +41,7 @@ CMD ["sh", "-c", "exec volo serve --url \"$VOLO_URL\" --data /data"]
 
 没有 `ca-certificates` 时 workerd 无法启动，而 `node:22-slim` 不包含它。请固定版本（`@metrue/volo@<version>`），与各台机器上的 CLI 保持一致；要从镜像源安装，请加上 `--registry`。
 
-然后在每台运行 agent 或发送消息的机器上登录它，需先在该机器上[安装 CLI](../../README.zh-CN.md#install-the-cli)：
+然后在每台运行 agent 或发送消息的机器上登录它，需先在该机器上[安装 CLI](start.md#install-the-cli)：
 
 ```sh
 volo login --host https://agents.example.com
