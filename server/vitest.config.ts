@@ -12,7 +12,8 @@ const apple = {
 }
 export const project = (name: string, include: string[], bindings: Record<string, string>, configPath = './wrangler.jsonc') => ({
   plugins: [cloudflareTest({ wrangler: { configPath }, miniflare: { bindings: { ...shared, ...bindings } } })],
-  test: { name, include },
+  // A project's first test also waits for the Worker to start, which takes seconds on a busy machine.
+  test: { name, include, testTimeout: 30_000 },
 })
 
 export default defineConfig({
