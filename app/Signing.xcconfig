@@ -1,0 +1,6 @@
+// The team that signs the app is not in the repository, and this bundle id belongs to it. To sign a build of your own
+// (a device needs one), write your team and a bundle id of your own in Team.xcconfig beside this file, which git ignores:
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   PRODUCT_BUNDLE_IDENTIFIER = com.example.Volo
+PRODUCT_BUNDLE_IDENTIFIER = science.volo.Volo
+#include? "Team.xcconfig"

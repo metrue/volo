@@ -38,7 +38,7 @@ def testflight_build(platform:, destination:, sdk:)
   built = gym(
     project: PROJECT, scheme: SCHEME, configuration: "Release", clean: true, sdk: sdk,
     destination: destination, export_method: "app-store-connect", output_directory: "build", output_name: "Volo",
-    xcargs: "#{signing} CURRENT_PROJECT_VERSION=#{build}"
+    xcargs: "#{signing} CURRENT_PROJECT_VERSION=#{build} DEVELOPMENT_TEAM=#{ENV.fetch("APPLE_TEAM_ID")}"
   )
   options = { api_key: key, app_identifier: APP, app_platform: platform, distribute_external: false,
               changelog: ENV.fetch("CHANGELOG", "").strip.then { |notes| notes.empty? ? "Fixes and improvements" : notes } }
