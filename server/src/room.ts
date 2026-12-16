@@ -248,11 +248,12 @@ export class Room extends DurableObject<Env> {
     if (!captain && limit !== null && turns + next.length > limit) { this.kv.put('paused', 'turns'); return }
     const spend = extension().spend
     if (await spend?.(this.env, account, next.length)) { this.kv.put('paused', 'plan'); return }
-    const head = this.head()
+    // Marked before the agents are asked: one that takes its turn at once is told which teammates are about to work.
+    this.sql.exec(`UPDATE members SET handed = ?, pending = 1 WHERE holding = 0 AND id IN (${next.map(() => '?').join()})`, this.head(), ...next.map((m) => m.id))
     const nudged = await Promise.all(next.map((m) => this.agent(m.id).nudge(this.name)))
     next.forEach((m, i) => {
       // It may have taken the turn already, while this waited for the answer.
-      this.sql.exec('UPDATE members SET handed = ?, pending = ? WHERE id = ? AND holding = 0', head, nudged[i].busy ? 2 : nudged[i].online ? 1 : 0, m.id)
+      this.sql.exec('UPDATE members SET pending = ? WHERE id = ? AND pending = 1', nudged[i].busy ? 2 : nudged[i].online ? 1 : 0, m.id)
     })
     const handed = nudged.filter((r) => r.queued).length
     this.kv.put('turns', (this.kv.get<number>('turns') ?? 0) + handed)

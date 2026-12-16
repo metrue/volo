@@ -64,6 +64,21 @@ test('the captain\'s post reaches every agent with the rules, and an agent\'s re
   expect(end.state).toMatchObject({ quiet: true, turns: 3 })
 })
 
+test('an agent that takes its turn before the others were asked is still told which of them are about to work', async () => {
+  const { name, agents: [api, docs] } = await made('api', 'docs')
+  const text = await runInDurableObject(roomOf(env as unknown as Env, '', name), async (room) => {
+    let taken: string | null = null
+    Object.assign(room, { agent: (id: string) => ({ nudge: async () => {
+      if (id === api.id) taken = await room.take(api.id, 'm1', false)
+      return { queued: true, online: true, busy: false }
+    } }) })
+    await room.post('Ship it.')
+    return taken
+  })
+  expect(text).toContain(`working now: ${docs.address}]`)
+  expect((await room(name)).state).toMatchObject({ quiet: false, agents: [{ address: api.address, working: expect.any(Number) }, { address: docs.address, waiting: true }] })
+})
+
 test('an agent whose worker started again, as with volo up --new, is handed the rules on its next room turn', async () => {
   const { name, agents: [api] } = await made('api')
   const rules = 'answer exactly: pass'
