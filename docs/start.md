@@ -74,7 +74,7 @@ volo ls                               # every agent, its model, whether it is on
 volo send mile@laptop "Run the tests and summarise the failures"
 ```
 
-**To stop**, run `volo down` in the agent's folder, `volo down <name@machine>` for one agent, or `volo down --all` for every agent on this machine. Each agent logs to `~/.volo/logs/<name>-<machine>.log`. To keep an agent in its terminal instead, showing its steps there until Ctrl-C, add `--watch` to `volo up`. The local server stops on its own about 30 seconds after the last agent. **To come back later**, run the same `volo up` commands: agents, URLs and the last 7 days of messages are kept in `~/.volo/relay/state`, and the bookmarked pages work again.
+**To stop**, run `volo down` in the agent's folder, `volo down <name@machine>` for one agent, or `volo down --all` for every agent on this machine. Each agent logs to `~/.volo/logs/<name>-<machine>.log`: `volo logs` in its folder prints the end of it, and `volo logs -f` follows it. To keep an agent in its terminal instead, showing its steps there until Ctrl-C, add `--watch` to `volo up`. The local server stops on its own about 30 seconds after the last agent. **To come back later**, run the same `volo up` commands: agents, URLs and the last 7 days of messages are kept in `~/.volo/relay/state`, and the bookmarked pages work again.
 
 Notes:
 
