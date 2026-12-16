@@ -1,5 +1,5 @@
 // Walks the chat in a real browser: headless Chrome, driven over its debugging protocol with real clicks and keys,
-// against a local server whose agents answer themselves. It covers the lines of journeys.md that only a browser shows:
+// against a local server whose agents answer themselves. It covers what only a browser shows:
 // the list, one agent's conversation and its prompts, a file by the + button, the last conversation opening again, a
 // room with its members under it and their prompts, dragging an agent in and out of it, and a phone's width.
 // Usage: node scripts/chat-test.mjs   (after "npm run build")

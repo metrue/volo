@@ -35,9 +35,9 @@ CI runs these on every pull request, with the packaging checks. Nothing in CI ca
 ## What a pull request needs
 
 - **One change**, as small as it can be, with the tests that would have caught it.
-- **The docs in the same pull request.** `README.zh-CN.md` translates `README.md` in full, and `docs/zh-CN/` each file of `docs/`; the root `npm test` fails when a pair drifts. A change to a credential updates `credentials.md`.
-- **What you ran.** [journeys.md](journeys.md) lists what volo gives its users and how each line is checked. Say in the description which of the lines your change can reach you ran, and on what; a line you could not run is written as not run.
-- **The invariants.** [AGENTS.md](AGENTS.md) lists what a change must keep: the protocol version, what is stored and under which name, the limits. It is written for coding agents and reads as well for people.
+- **The docs in the same pull request.** `README.zh-CN.md` translates `README.md` in full, and `docs/zh-CN/` each file of `docs/`; the root `npm test` fails when a pair drifts. A change to a credential updates "Security model" in `docs/security.md`.
+- **What you ran.** Say in the description what you ran, on what, and with what result. What your change can reach and you could not run is written as not run.
+- **The invariants.** [AGENTS.md](AGENTS.md) lists what a change must keep: the names that are stored, the protocol version, how credentials are kept. It is written for coding agents and reads as well for people.
 
 A user-facing sentence says "server" and "agent", is plain, and reports a normal state without alarm.
 
