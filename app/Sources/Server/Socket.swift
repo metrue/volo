@@ -2,10 +2,10 @@ import Chat
 import Foundation
 import Wire
 
-/// One WebSocket to a relay's feed, for as long as it stays open. It ends by throwing: `Gone` when the relay will not
+/// One WebSocket to a server's feed, for as long as it stays open. It ends by throwing: `Gone` when the server will not
 /// open it again as asked, anything else when it only dropped.
 struct Socket {
-    /// The relay's close code for a feed that no longer exists for this caller (`GONE` in `server/src/pages/live.ts`).
+    /// The server's close code for a feed that no longer exists for this caller (`GONE` in `server/src/pages/live.ts`).
     private static let gone = 4004
     let session: URLSession
     let request: URLRequest
@@ -28,7 +28,7 @@ struct Socket {
                     continuation.finish(throwing: ended ?? error)
                 }
             }
-            // The relay answers a ping without waking the agent's object, and a silent socket is one the network dropped.
+            // The server answers a ping without waking the agent's object, and a silent socket is one the network dropped.
             let pinging = Task {
                 while !Task.isCancelled {
                     try await Task.sleep(for: .seconds(30))

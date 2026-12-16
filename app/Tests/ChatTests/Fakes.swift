@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import Wire
 
-/// A relay the test plays: it pushes what the feeds say and answers sends as told.
+/// A server the test plays: it pushes what the feeds say and answers sends as told.
 final class FakeLink: Link, @unchecked Sendable {
     private let lock = NSLock()
     private let rosters = AsyncThrowingStream.makeStream(of: Signal<Roster>.self)
@@ -78,25 +78,25 @@ final class FakeGate: Gate, @unchecked Sendable {
     private var calls: [String] = []
     var log: [String] { lock.withLock { calls } }
 
-    func code(at relay: URL) async throws -> Code {
+    func code(at server: URL) async throws -> Code {
         Code(user: "ABCD-1234", page: URL(string: "https://github.test/login/device")!, device: "device", interval: .zero, expires: .distantFuture)
     }
 
-    func pass(for code: Code, at relay: URL) async throws -> Pass { Pass(relay: relay, token: "acct.secret", login: "octocat") }
+    func pass(for code: Code, at server: URL) async throws -> Pass { Pass(server: server, token: "acct.secret", login: "octocat") }
 
-    func pass(at relay: URL, token: String) async throws -> Pass {
+    func pass(at server: URL, token: String) async throws -> Pass {
         guard token == "owner" else { throw Refusal(error: "unauthorized", status: 401) }
-        return Pass(relay: relay, token: token)
+        return Pass(server: server, token: token)
     }
 
     private var made: [URL: FakeLink] = [:]
     var silent: Set<URL> = []
-    func made(for relay: URL) -> FakeLink? { lock.withLock { made[relay] } }
+    func made(for server: URL) -> FakeLink? { lock.withLock { made[server] } }
 
     func link(_ pass: Pass) -> any Link {
         let link = FakeLink()
-        link.notifying = !silent.contains(pass.relay)
-        lock.withLock { made[pass.relay] = link }
+        link.notifying = !silent.contains(pass.server)
+        lock.withLock { made[pass.server] = link }
         return link
     }
     func leave(_ pass: Pass, everywhere: Bool) async throws { lock.withLock { calls.append(everywhere ? "everywhere" : "leave") } }
@@ -108,8 +108,8 @@ final class FakeVault: Vault, @unchecked Sendable {
     private var kept: [URL: Pass] = [:]
 
     func passes() -> [Pass] { lock.withLock { Array(kept.values) } }
-    func keep(_ pass: Pass) { lock.withLock { kept[pass.relay] = pass } }
-    func forget(_ relay: URL) { lock.withLock { kept[relay] = nil } }
+    func keep(_ pass: Pass) { lock.withLock { kept[pass.server] = pass } }
+    func forget(_ server: URL) { lock.withLock { kept[server] = nil } }
 }
 
 /// Waits for what a feed said to reach the state it changes.

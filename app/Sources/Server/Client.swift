@@ -2,15 +2,15 @@ import Chat
 import Foundation
 import Wire
 
-/// One relay over HTTP and WebSockets, as `protocol/api.md` describes it. Everything the relay sends is read here, so
-/// this is also where content will be opened once relays store it sealed.
+/// One server over HTTP and WebSockets, as `protocol/api.md` describes it. Everything the server sends is read here, so
+/// this is also where content will be opened once servers store it sealed.
 public struct Client: Link {
-    let relay: URL
+    let server: URL
     let token: String?
     let session: URLSession
 
-    public init(relay: URL, token: String? = nil, session: URLSession = .shared) {
-        self.relay = relay
+    public init(server: URL, token: String? = nil, session: URLSession = .shared) {
+        self.server = server
         self.token = token
         self.session = session
     }
@@ -61,7 +61,7 @@ public struct Client: Link {
     }
 
     func request(_ method: String, _ path: String, json: (any Encodable)? = nil) throws -> URLRequest {
-        var request = URLRequest(url: relay.appending(path: path))
+        var request = URLRequest(url: server.appending(path: path))
         request.httpMethod = method
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let json {
@@ -75,7 +75,7 @@ public struct Client: Link {
         try JSON.decode(from: try await data(for: request).0)
     }
 
-    /// The body and status of an answer the relay did not refuse.
+    /// The body and status of an answer the server did not refuse.
     @discardableResult
     func data(for request: URLRequest) async throws -> (Data, Int) {
         let (data, response) = try await session.data(for: request)
@@ -103,7 +103,7 @@ public struct Client: Link {
         return request
     }
 
-    /// A feed that opens again by itself, from the last revision it saw, until the relay ends it for good.
+    /// A feed that opens again by itself, from the last revision it saw, until the server ends it for good.
     private func watch<T: Decodable & Sendable>(_ path: String, rev: @escaping @Sendable (T) -> Int?) -> AsyncThrowingStream<Signal<T>, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {

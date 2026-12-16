@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import Wire
 
-/// The relays the user has added, each one a space.
+/// The servers the user has added, each one a space.
 @MainActor @Observable
 public final class Home {
     public static let cloud = URL(string: "https://my.volo.science")!
@@ -19,32 +19,32 @@ public final class Home {
 
     public var spoke: Bool { spaces.contains(where: \.spoke) }
 
-    /// Apple named this device: every relay that sends notifications is asked to, now and when one is added.
+    /// Apple named this device: every server that sends notifications is asked to, now and when one is added.
     public func reach(_ device: Device) async {
         self.device = device
         for space in spaces { await space.reach(device) }
     }
 
-    /// Opens every relay kept from before.
+    /// Opens every server kept from before.
     public func load() throws {
-        for pass in try vault.passes().sorted(by: { $0.relay.absoluteString < $1.relay.absoluteString }) { open(pass) }
+        for pass in try vault.passes().sorted(by: { $0.server.absoluteString < $1.server.absoluteString }) { open(pass) }
     }
 
-    public func code(at relay: URL = cloud) async throws -> Code {
-        try await gate.code(at: relay)
+    public func code(at server: URL = cloud) async throws -> Code {
+        try await gate.code(at: server)
     }
 
-    /// Waits for the code to be typed at GitHub, then opens the relay.
-    public func join(with code: Code, at relay: URL = cloud) async throws {
-        try add(try await gate.pass(for: code, at: relay))
+    /// Waits for the code to be typed at GitHub, then opens the server.
+    public func join(with code: Code, at server: URL = cloud) async throws {
+        try add(try await gate.pass(for: code, at: server))
     }
 
-    /// Opens your own relay with its owner token.
-    public func join(_ relay: URL, token: String) async throws {
-        try add(try await gate.pass(at: relay, token: token))
+    /// Opens your own server with its owner token.
+    public func join(_ server: URL, token: String) async throws {
+        try add(try await gate.pass(at: server, token: token))
     }
 
-    /// Takes the relay off this device. Signing out ends this device's pass there, or every device's.
+    /// Takes the server off this device. Signing out ends this device's pass there, or every device's.
     public func leave(_ space: Space, everywhere: Bool = false) async throws {
         if let device { await space.part(from: device) }
         if space.pass.login != nil { try await gate.leave(space.pass, everywhere: everywhere) }
@@ -62,8 +62,8 @@ public final class Home {
     }
 
     private func open(_ pass: Pass) {
-        spaces.first { $0.id == pass.relay }?.close()
-        spaces.removeAll { $0.id == pass.relay }
+        spaces.first { $0.id == pass.server }?.close()
+        spaces.removeAll { $0.id == pass.server }
         let space = Space(pass: pass, link: gate.link(pass))
         spaces.append(space)
         space.open()
@@ -73,6 +73,6 @@ public final class Home {
     private func remove(_ space: Space) throws {
         space.close()
         spaces.removeAll { $0.id == space.id }
-        try vault.forget(space.pass.relay)
+        try vault.forget(space.pass.server)
     }
 }

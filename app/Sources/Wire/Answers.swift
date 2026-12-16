@@ -1,9 +1,9 @@
 import Foundation
 
-/// The relay's list feed: its agents' ids, its rooms' names and, with accounts, the plan's use.
+/// The server's list feed: its agents' ids, its rooms' names and, with accounts, the plan's use.
 public struct Roster: Decodable, Hashable, Sendable {
     public var ids: [String]
-    /// Absent from a relay older than rooms.
+    /// Absent from a server older than rooms.
     public var rooms: [String]?
     public var usage: Usage?
 
@@ -27,7 +27,7 @@ public struct Update: Decodable, Hashable, Sendable {
     }
 }
 
-/// The relay said no. `limit` and `resetsAt` come with a plan's daily limit.
+/// The server said no. `limit` and `resetsAt` come with a plan's daily limit.
 public struct Refusal: Error, Decodable, Hashable, Sendable {
     public var error: String
     public var limit: Limit?
@@ -45,7 +45,7 @@ public struct Refusal: Error, Decodable, Hashable, Sendable {
 }
 
 public enum JSON {
-    /// The relay writes times as milliseconds since 1970.
+    /// The server writes times as milliseconds since 1970.
     public static func decode<T: Decodable>(_ type: T.Type = T.self, from data: Data) throws -> T {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970

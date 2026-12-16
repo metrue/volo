@@ -1,19 +1,19 @@
 import Chat
 import Foundation
-import Relay
+import Server
 import Testing
 import Wire
 
-/// The whole way through, against the relay and the answering agents `Tests/live.mjs` starts. Skipped without them.
-private let live = ProcessInfo.processInfo.environment["VOLO_LIVE_RELAY"].flatMap(URL.init(string:))
+/// The whole way through, against the server and the answering agents `Tests/live.mjs` starts. Skipped without them.
+private let live = ProcessInfo.processInfo.environment["VOLO_LIVE_SERVER"].flatMap(URL.init(string:))
 private let token = ProcessInfo.processInfo.environment["VOLO_LIVE_TOKEN"] ?? ""
 
 private final class Memory: Vault, @unchecked Sendable {
     private let lock = NSLock()
     private var kept: [URL: Pass] = [:]
     func passes() -> [Pass] { lock.withLock { Array(kept.values) } }
-    func keep(_ pass: Pass) { lock.withLock { kept[pass.relay] = pass } }
-    func forget(_ relay: URL) { lock.withLock { kept[relay] = nil } }
+    func keep(_ pass: Pass) { lock.withLock { kept[pass.server] = pass } }
+    func forget(_ server: URL) { lock.withLock { kept[server] = nil } }
 }
 
 @MainActor
@@ -23,11 +23,11 @@ private func eventually(_ what: Comment, _ holds: () -> Bool, sourceLocation: So
 }
 
 @Suite(.enabled(if: live != nil), .serialized) @MainActor struct Live {
-    let relay = live!
+    let server = live!
 
-    @Test func theOwnerTokenOpensTheRelayAndAnAgentAnswersWithItsSteps() async throws {
+    @Test func theOwnerTokenOpensTheServerAndAnAgentAnswersWithItsSteps() async throws {
         let home = Home(gate: Door(), vault: Memory())
-        try await home.join(relay, token: token)
+        try await home.join(server, token: token)
         let space = try #require(home.spaces.first)
         await eventually("the agents are listed, online") { space.agents.map(\.address) == ["api@box", "docs@box", "mate@box"] && space.agents.allSatisfy(\.online) }
         #expect(space.state == .live && space.usage == nil)
@@ -44,7 +44,7 @@ private func eventually(_ what: Comment, _ holds: () -> Bool, sourceLocation: So
 
     @Test func aMessageWithAFileReachesTheAgentAndTheFileComesBack() async throws {
         let home = Home(gate: Door(), vault: Memory())
-        try await home.join(relay, token: token)
+        try await home.join(server, token: token)
         let space = try #require(home.spaces.first)
         await eventually("the agents are listed") { space.agents.count == 3 }
 
@@ -59,7 +59,7 @@ private func eventually(_ what: Comment, _ holds: () -> Bool, sourceLocation: So
 
     @Test func aPostReachesTheRoomsAgentWhichAnswersThereAndTheRoomIsHeldAndLetGo() async throws {
         let home = Home(gate: Door(), vault: Memory())
-        try await home.join(relay, token: token)
+        try await home.join(server, token: token)
         let space = try #require(home.spaces.first)
         await eventually("the room is listed with its agent") { space.rooms.first?.agents.map(\.address) == ["mate@box"] }
         #expect(space.rooms.map(\.name) == ["web"] && space.rooms[0].limit == 100)
@@ -79,9 +79,9 @@ private func eventually(_ what: Comment, _ holds: () -> Bool, sourceLocation: So
     }
 
     @Test func aWrongTokenIsRefusedAndItsFeedEndsAsSignedOut() async throws {
-        await #expect { try await Door().pass(at: relay, token: "wrong") } throws: { ($0 as? Refusal)?.status == 401 }
-        let space = Space(pass: Pass(relay: relay, token: "wrong"), link: Client(relay: relay, token: "wrong"))
+        await #expect { try await Door().pass(at: server, token: "wrong") } throws: { ($0 as? Refusal)?.status == 401 }
+        let space = Space(pass: Pass(server: server, token: "wrong"), link: Client(server: server, token: "wrong"))
         space.open()
-        await eventually("the relay closes the feed for good") { space.state == .closed("signed out") }
+        await eventually("the server closes the feed for good") { space.state == .closed("signed out") }
     }
 }

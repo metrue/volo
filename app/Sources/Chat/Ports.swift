@@ -1,15 +1,15 @@
 import Foundation
 import Wire
 
-// What Chat needs from outside itself. Relay implements these against a real relay, and tests with fakes.
+// What Chat needs from outside itself. Server implements these against a real server, and tests with fakes.
 
-/// A feed's value, or word that the relay stopped answering and is being asked again.
+/// A feed's value, or word that the server stopped answering and is being asked again.
 public enum Signal<Value: Sendable>: Sendable {
     case value(Value)
     case lost
 }
 
-/// The relay closed a feed for good: `signed out`, `removed`, `not found`, `account deleted`.
+/// The server closed a feed for good: `signed out`, `removed`, `not found`, `account deleted`.
 public struct Gone: Error, Hashable, Sendable {
     public var reason: String
 
@@ -66,7 +66,7 @@ public struct Device: Hashable, Sendable {
     }
 }
 
-/// One relay, as one signed-in owner. The feeds keep themselves open, and end only by throwing `Gone`.
+/// One server, as one signed-in owner. The feeds keep themselves open, and end only by throwing `Gone`.
 public protocol Link: Sendable {
     func roster() -> AsyncThrowingStream<Signal<Roster>, any Error>
     func feed(of agent: String) -> AsyncThrowingStream<Signal<Update>, any Error>
@@ -78,21 +78,26 @@ public protocol Link: Sendable {
     func hold(_ room: String, _ paused: Bool) async throws -> Room
     /// Answers a permission prompt the agent's session waits on.
     func decide(_ ask: String, of agent: String, allow: Bool) async throws
-    /// Asks the relay to notify the device when a message settles. False where the relay sends no notifications.
+    /// Asks the server to notify the device when a message settles. False where the server sends no notifications.
     func notify(_ device: Device) async throws -> Bool
     func forget(_ device: Device) async throws
 }
 
-/// The right to use a relay: the owner's token, and on a relay with accounts the GitHub login it belongs to.
+/// The right to use a server: the owner's token, and on a server with accounts the GitHub login it belongs to.
 public struct Pass: Codable, Hashable, Sendable {
-    public var relay: URL
+    public var server: URL
     public var token: String
     public var login: String?
 
-    public init(relay: URL, token: String, login: String? = nil) {
-        self.relay = relay
+    public init(server: URL, token: String, login: String? = nil) {
+        self.server = server
         self.token = token
         self.login = login
+    }
+
+    // The passes a device already keeps name the server `relay`, as it was once called.
+    enum CodingKeys: String, CodingKey {
+        case server = "relay", token, login
     }
 }
 
@@ -113,16 +118,16 @@ public struct Code: Hashable, Sendable {
     }
 }
 
-/// Getting into a relay, and out of it.
+/// Getting into a server, and out of it.
 public protocol Gate: Sendable {
-    /// On a relay with accounts: starts GitHub's sign-in for a device.
-    func code(at relay: URL) async throws -> Code
+    /// On a server with accounts: starts GitHub's sign-in for a device.
+    func code(at server: URL) async throws -> Code
     /// Waits until the user has typed the code at GitHub.
-    func pass(for code: Code, at relay: URL) async throws -> Pass
-    /// On your own relay: checks the owner token.
-    func pass(at relay: URL, token: String) async throws -> Pass
+    func pass(for code: Code, at server: URL) async throws -> Pass
+    /// On your own server: checks the owner token.
+    func pass(at server: URL, token: String) async throws -> Pass
     func link(_ pass: Pass) -> any Link
-    /// Ends this pass on its relay, or every pass and session of the account.
+    /// Ends this pass on its server, or every pass and session of the account.
     func leave(_ pass: Pass, everywhere: Bool) async throws
     func deleteAccount(_ pass: Pass) async throws
 }
@@ -131,5 +136,5 @@ public protocol Gate: Sendable {
 public protocol Vault: Sendable {
     func passes() throws -> [Pass]
     func keep(_ pass: Pass) throws
-    func forget(_ relay: URL) throws
+    func forget(_ server: URL) throws
 }

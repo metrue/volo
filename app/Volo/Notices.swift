@@ -1,5 +1,5 @@
 import Chat
-import Relay
+import Server
 import Screens
 import SwiftUI
 import UserNotifications
@@ -12,11 +12,11 @@ typealias Application = UIApplication
 typealias ApplicationDelegate = UIApplicationDelegate
 #endif
 
-/// The app's state, and its side of Apple's notifications: it asks, hands this device to the relays, and opens the
+/// The app's state, and its side of Apple's notifications: it asks, hands this device to the servers, and opens the
 /// conversation a notification names.
 @MainActor @Observable
 final class Notices: NSObject, ApplicationDelegate, UNUserNotificationCenterDelegate {
-    // The relays kept from before open ahead of the first screen, which asks for one only when there is none.
+    // The servers kept from before open ahead of the first screen, which asks for one only when there is none.
     let home = {
         let home = Home(gate: Door(), vault: Keychain())
         try? home.load()
@@ -46,11 +46,11 @@ final class Notices: NSObject, ApplicationDelegate, UNUserNotificationCenterDele
 
     private func start() {
         #if DEBUG
-        // -relay <address> -token <owner token> [-open <agent id or room:<name>>]
+        // -server <address> -token <owner token> [-open <agent id or room:<name>>]
         let asked = UserDefaults.standard
-        if let relay = asked.string(forKey: "relay").flatMap(URL.init(string:)), let token = asked.string(forKey: "token") {
-            Task { try? await home.join(relay, token: token) }
-            place = asked.string(forKey: "open").map { Place(relay: relay, conversation: $0.hasPrefix("room:") ? .room(String($0.dropFirst(5))) : .agent($0)) }
+        if let server = asked.string(forKey: "server").flatMap(URL.init(string:)), let token = asked.string(forKey: "token") {
+            Task { try? await home.join(server, token: token) }
+            place = asked.string(forKey: "open").map { Place(server: server, conversation: $0.hasPrefix("room:") ? .room(String($0.dropFirst(5))) : .agent($0)) }
         }
         #endif
         UNUserNotificationCenter.current().delegate = self
@@ -89,7 +89,7 @@ final class Notices: NSObject, ApplicationDelegate, UNUserNotificationCenterDele
 private extension Place {
     init?(notice: UNNotification) {
         let said = notice.request.content.userInfo
-        guard let relay = (said["relay"] as? String).flatMap(URL.init(string:)), let agent = said["agent"] as? String else { return nil }
-        self.init(relay: relay, conversation: .agent(agent))
+        guard let server = (said["relay"] as? String).flatMap(URL.init(string:)), let agent = said["agent"] as? String else { return nil }
+        self.init(server: server, conversation: .agent(agent))
     }
 }

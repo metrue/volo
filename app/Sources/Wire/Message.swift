@@ -1,6 +1,6 @@
 import Foundation
 
-/// One message to an agent and, in time, its answer. `protocol/types.ts` is where the relay defines it.
+/// One message to an agent and, in time, its answer. `protocol/types.ts` is where the server defines it.
 public struct Message: Codable, Identifiable, Hashable, Sendable {
     public var id: String
     public var text: String
@@ -13,7 +13,7 @@ public struct Message: Codable, Identifiable, Hashable, Sendable {
     /// The last lines of what the agent did; `progressCount` counts every line there has been.
     public var progress: [String]?
     public var progressCount: Int?
-    /// Set on a copy: from the agent's other relay, which holds the files, or from a live agent's terminal.
+    /// Set on a copy: from the agent's other server, which holds the files, or from a live agent's terminal.
     public var origin: Origin?
     public var files: [File]?
     /// A turn in this room: its text is the room's posts, which the room shows.

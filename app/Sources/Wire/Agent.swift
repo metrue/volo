@@ -1,6 +1,6 @@
 import Foundation
 
-/// An agent as its relay describes it (`AgentStatus` in `protocol/types.ts`).
+/// An agent as its server describes it (`AgentStatus` in `protocol/types.ts`).
 public struct Agent: Codable, Identifiable, Hashable, Sendable {
     public var id: String
     /// name@machine

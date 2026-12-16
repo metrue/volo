@@ -1,6 +1,6 @@
 import Foundation
 
-/// An account's plan and what it has used today, on a relay with accounts (`Usage` in `protocol/types.ts`).
+/// An account's plan and what it has used today, on a server with accounts (`Usage` in `protocol/types.ts`).
 public struct Usage: Codable, Hashable, Sendable {
     public var login: String
     public var plan: Plan

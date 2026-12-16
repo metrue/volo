@@ -2,15 +2,15 @@ import Chat
 import Foundation
 import Wire
 
-// How the app words what the relay and the rules say. The same words as the chat's, where it has them.
+// How the app words what the server and the rules say. The same words as the chat's, where it has them.
 
-/// One conversation of one relay: what the list selects, and what a notification opens.
+/// One conversation of one server: what the list selects, and what a notification opens.
 public struct Place: Hashable, Sendable {
-    public var relay: URL
+    public var server: URL
     public var conversation: Conversation
 
-    public init(relay: URL, conversation: Conversation) {
-        self.relay = relay
+    public init(server: URL, conversation: Conversation) {
+        self.server = server
         self.conversation = conversation
     }
 }
@@ -34,7 +34,7 @@ extension Agent {
 
 extension Space {
     var title: String {
-        pass.relay == Home.cloud ? String(localized: "volo cloud") : pass.relay.host() ?? pass.relay.absoluteString
+        pass.server == Home.cloud ? String(localized: "volo cloud") : pass.server.host() ?? pass.server.absoluteString
     }
 }
 

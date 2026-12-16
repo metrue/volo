@@ -2,14 +2,14 @@ import Foundation
 import Observation
 import Wire
 
-/// One relay the user is signed in to: its agents, what was said, and the account's use, kept current while open.
+/// One server the user is signed in to: its agents, what was said, and the account's use, kept current while open.
 @MainActor @Observable
 public final class Space: Identifiable {
     public enum State: Hashable, Sendable {
         case connecting, live
-        /// The relay stopped answering and is being asked again.
+        /// The server stopped answering and is being asked again.
         case lost
-        /// The relay ended it, and says why: the pass no longer works.
+        /// The server ended it, and says why: the pass no longer works.
         case closed(String)
     }
 
@@ -20,7 +20,7 @@ public final class Space: Identifiable {
     /// By name.
     public private(set) var rooms: [Room] = []
     public private(set) var usage: Usage?
-    /// Whether the relay notifies this device; nil until it has answered.
+    /// Whether the server notifies this device; nil until it has answered.
     public private(set) var notifies: Bool?
     /// True once a message was sent from here: the moment to ask for notifications.
     public private(set) var spoke = false
@@ -36,7 +36,7 @@ public final class Space: Identifiable {
         self.link = link
     }
 
-    public nonisolated var id: URL { pass.relay }
+    public nonisolated var id: URL { pass.server }
 
     public func open() {
         guard watching == nil else { return }
@@ -117,7 +117,7 @@ public final class Space: Identifiable {
         show(try await link.hold(room, paused))
     }
 
-    /// The prompt leaves the agent once its session has the answer, as the relay says next.
+    /// The prompt leaves the agent once its session has the answer, as the server says next.
     public func decide(_ ask: Ask, of agent: Agent, allow: Bool) async throws {
         try await link.decide(ask.id, of: agent.id, allow: allow)
     }

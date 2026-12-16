@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// A place to talk in a relay. Every screen draws a conversation from its entries, whatever its kind.
+/// A place to talk on a server. Every screen draws a conversation from its entries, whatever its kind.
 public enum Conversation: Hashable, Sendable {
     case agent(String)
     /// A room, by name: its posts in order, not entries.

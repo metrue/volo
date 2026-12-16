@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import Wire
 
-/// `protocol/fixtures` holds what the relay's own tests saw it send. Reading every file here is what tells a relay
+/// `protocol/fixtures` holds what the server's own tests saw it send. Reading every file here is what tells a server
 /// change apart from one the app cannot read.
 private func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
     let folder = URL(filePath: #filePath).appending(path: "../../../../protocol/fixtures").standardized

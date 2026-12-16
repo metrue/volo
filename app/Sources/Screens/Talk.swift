@@ -249,7 +249,7 @@ struct Line: View {
     }
 }
 
-/// A file that went with a message. A copy from the agent's other relay names it only: that relay holds the bytes.
+/// A file that went with a message. A copy from the agent's other server names it only: that server holds the bytes.
 struct Sent: View {
     let space: Space
     let answer: Answer

@@ -8,7 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A0000000000000000000A001 /* Chat in Frameworks */ = {isa = PBXBuildFile; productRef = A0000000000000000000B001 /* Chat */; };
-		A0000000000000000000A002 /* Relay in Frameworks */ = {isa = PBXBuildFile; productRef = A0000000000000000000B002 /* Relay */; };
+		A0000000000000000000A002 /* Server in Frameworks */ = {isa = PBXBuildFile; productRef = A0000000000000000000B002 /* Server */; };
 		A0000000000000000000A003 /* Screens in Frameworks */ = {isa = PBXBuildFile; productRef = A0000000000000000000B003 /* Screens */; };
 /* End PBXBuildFile section */
 
@@ -30,7 +30,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A0000000000000000000A001 /* Chat in Frameworks */,
-				A0000000000000000000A002 /* Relay in Frameworks */,
+				A0000000000000000000A002 /* Server in Frameworks */,
 				A0000000000000000000A003 /* Screens in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -75,7 +75,7 @@
 			name = Volo;
 			packageProductDependencies = (
 				A0000000000000000000B001 /* Chat */,
-				A0000000000000000000B002 /* Relay */,
+				A0000000000000000000B002 /* Server */,
 				A0000000000000000000B003 /* Screens */,
 			);
 			productName = Volo;
@@ -265,9 +265,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = Chat;
 		};
-		A0000000000000000000B002 /* Relay */ = {
+		A0000000000000000000B002 /* Server */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = Relay;
+			productName = Server;
 		};
 		A0000000000000000000B003 /* Screens */ = {
 			isa = XCSwiftPackageProductDependency;
