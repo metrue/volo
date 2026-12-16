@@ -30,7 +30,7 @@ npm run chat-test -w cli                                      # the chat in head
 
 The app's tests are `swift test` in `app/`.
 
-CI runs these on every pull request, with the packaging checks. Nothing in CI calls a model: `npm run test:live -w cli` does, against the harnesses installed on your machine, and spends your own usage. Run it when a change touches how a harness is started.
+CI runs these on every pull request, with the packaging checks; the app's tests and builds run when the change touches `app/`, `server/` or `protocol/`. Nothing in CI calls a model: `npm run test:live -w cli` does, against the harnesses installed on your machine, and spends your own usage. Run it when a change touches how a harness is started.
 
 ## What a pull request needs
 
