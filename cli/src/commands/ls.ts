@@ -4,8 +4,8 @@ import { listAgents } from '../state/agents.js'
 import { agentId, chatLink, onEvery, parseOptions, printJson, Refusal, UsageError, type Io } from './command.js'
 
 type Agent = { id: string; address: string; harness: string; cwd?: string; live?: boolean
-  links: Partial<Record<LinkName, { relay: string; status?: AgentStatus }>> }
-type Answered = (link: LinkName, relay: string) => boolean
+  links: Partial<Record<LinkName, { url: string; status?: AgentStatus }>> }
+type Answered = (link: LinkName, url: string) => boolean
 type Listed = ReturnType<typeof describe>
 
 // The local server holds only this machine's agents, so one not online there is stopped.
@@ -37,18 +37,18 @@ async function gather(io: Io, only?: string) {
   const wanted = (id: string) => !only || id === only
   const agents = new Map<string, Agent>(listAgents().filter((a) => wanted(a.id)).map((a) => [a.id,
     { id: a.id, address: a.address, harness: a.harness, cwd: a.cwd, live: a.live,
-      links: Object.fromEntries(Object.entries(a.links).map(([link, l]) => [link, { relay: l.relay }])) }]))
+      links: Object.fromEntries(Object.entries(a.links).map(([link, l]) => [link, { url: l.relay }])) }]))
   const heard = new Set<string>()
   const unanswered = await onEvery(io, (r) => r.client.list(r.owner), (r, list) => {
-    heard.add(r.relay)
+    heard.add(r.url)
     for (const s of list.filter((s) => wanted(s.id))) {
       const prev = agents.get(s.id)
       agents.set(s.id, { id: s.id, address: s.address, harness: s.harness, cwd: s.cwd ?? prev?.cwd, live: s.live || prev?.live,
-        links: { ...prev?.links, [r.name]: { relay: r.relay, status: s } } })
+        links: { ...prev?.links, [r.name]: { url: r.url, status: s } } })
     }
   }, only).catch((e: unknown): LinkName[] => { if (e instanceof Refusal && agents.size) return []; throw e })
   // Only a server that answered can say an agent is not online on it; a local server that is not running stopped them all.
-  const answered: Answered = (link, relay) => link === 'local' ? !unanswered.includes(link) : heard.has(relay)
+  const answered: Answered = (link, url) => link === 'local' ? !unanswered.includes(link) : heard.has(url)
   return { agents: [...agents.values()], unanswered, answered }
 }
 
@@ -56,12 +56,12 @@ function describe(a: Agent, answered: Answered) {
   const presence = LINK_NAMES.flatMap((link) => {
     const at = a.links[link]
     if (!at) return []
-    const { relay, status } = at
+    const { url, status } = at
     // A terminal session that takes no message says why, and one that is gone was closed.
     const offline = a.live ? 'closed' : off[link]
-    const state = status?.online ? 'online' : status?.note ? 'held' : status || answered(link, relay) ? offline : 'unknown'
+    const state = status?.online ? 'online' : status?.note ? 'held' : status || answered(link, url) ? offline : 'unknown'
     const since = status && !status.online && status.lastSeen
-    return [{ link, state, chat: chatLink(relay, a.id), lastSeen: iso(since || undefined), detail: since ? `${state} since ${utc(since)}` : state }]
+    return [{ link, state, chat: chatLink(url, a.id), lastSeen: iso(since || undefined), detail: since ? `${state} since ${utc(since)}` : state }]
   })
   const known = Object.values(a.links).flatMap((l) => l.status ?? [])
   const started = known.flatMap((s) => s.online && s.startedAt ? [s.startedAt] : [])

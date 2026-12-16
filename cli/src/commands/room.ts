@@ -5,7 +5,7 @@ import { notFound, ServerError } from '../servers/client.js'
 import { serverName } from '../state/login.js'
 import { olderServer, parseOptions, printJson, Refusal, servers, UsageError, type Io, type OwnedServer } from './command.js'
 
-const where = (r: OwnedServer, io: Io) => (r.name === 'local' ? 'on this machine' : `on ${serverName(r.relay, io.env)}`)
+const where = (r: OwnedServer, io: Io) => (r.name === 'local' ? 'on this machine' : `on ${serverName(r.url, io.env)}`)
 
 // A server from before rooms knows no such route.
 async function roomsOn(r: OwnedServer, io: Io): Promise<RoomState[]> {
@@ -78,22 +78,22 @@ async function list(io: Io, json: boolean): Promise<number> {
 // machine's otherwise. One that exists stays where it is, and an agent in a room on the other server is not moved into a second.
 async function add(io: Io, name: string, named: string[]): Promise<number> {
   if (!named.length) throw new UsageError('room add takes the room, then the agents to move into it')
-  const held = await Promise.all((await servers(io)).map(async (relay) => ({ relay, rooms: await roomsOn(relay, io) })))
+  const held = await Promise.all((await servers(io)).map(async (server) => ({ server, rooms: await roomsOn(server, io) })))
   const home = held.find((h) => h.rooms.some((s) => s.name === name))
-  const { relay } = home ?? held.find((h) => h.relay.name === 'remote') ?? held[0]
-  const agents = resolve(named, await relay.client.list(relay.owner))
+  const { server } = home ?? held.find((h) => h.server.name === 'remote') ?? held[0]
+  const agents = resolve(named, await server.client.list(server.owner))
   if ('unknown' in agents) {
-    throw new Refusal(`${agents.unknown} has no address ${where(relay, io)}, where the room ${home ? 'is' : 'is made'}; "volo ls -l" shows each ` +
-      `agent's addresses${relay.name === 'remote' ? ', and an agent started before "volo login" gets one there once it is restarted' : ''}.`)
+    throw new Refusal(`${agents.unknown} has no address ${where(server, io)}, where the room ${home ? 'is' : 'is made'}; "volo ls -l" shows each ` +
+      `agent's addresses${server.name === 'remote' ? ', and an agent started before "volo login" gets one there once it is restarted' : ''}.`)
   }
-  for (const other of held) for (const s of other.relay === relay ? [] : other.rooms) {
+  for (const other of held) for (const s of other.server === server ? [] : other.rooms) {
     const taken = s.agents.find((a) => agents.some((x) => x.id === a.id))
-    if (taken) throw new Refusal(`${taken.address} is in the room ${s.name} ${where(other.relay, io)}, and an agent is in one room at a time; ` +
+    if (taken) throw new Refusal(`${taken.address} is in the room ${s.name} ${where(other.server, io)}, and an agent is in one room at a time; ` +
       `take it out with: volo room rm ${s.name} ${taken.address}`)
   }
   try {
-    const state = await relay.client.changeRoom(relay.owner, name, { add: agents.map((a) => a.id) })
-    io.stdout(`${describe(state, Date.now())}\nThe room is ${where(relay, io)}. Write to it with: volo send ${name} "<text>"\n`)
+    const state = await server.client.changeRoom(server.owner, name, { add: agents.map((a) => a.id) })
+    io.stdout(`${describe(state, Date.now())}\nThe room is ${where(server, io)}. Write to it with: volo send ${name} "<text>"\n`)
     return 0
   } catch (e) {
     if (e instanceof ServerError && e.status === 409 && e.detail) throw new Refusal(e.detail)

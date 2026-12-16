@@ -255,7 +255,7 @@ async function enrolLive(io: Io, saved: AgentState | undefined, a: { name: strin
   const id = `${a.name}-${a.machine}`
   const state: AgentState = { ...readAgent(id) ?? { id, address: `${a.name}@${a.machine}`, harness: a.harness, started: false, links: {} },
     cwd: a.cwd, live: true }
-  for (const e of enrolled) state.links[e.address.name] = { relay: e.address.relay, agentToken: e.reg.agentToken }
+  for (const e of enrolled) state.links[e.address.name] = { relay: e.address.url, agentToken: e.reg.agentToken }
   writeAgent(state)
   if (!r.served.length) throw unserved(r.problems)
   return { ...r, state }
@@ -263,10 +263,10 @@ async function enrolLive(io: Io, saved: AgentState | undefined, a: { name: strin
 
 function announce(io: Io, j: Joined, address: string, messagesOnly: boolean, command: string) {
   for (const [link, problem] of j.problems) io.stderr(`volo: the ${link} address is not served: ${problem}\n`)
-  const relays = j.served.map((e) => e.address.relay)
-  io.stderr(`volo: ${address}, in the chat at ${j.served.map((e) => chatLink(e.address.relay, e.reg.id)).join(' and ')}\n`)
+  const urls = j.served.map((e) => e.address.url)
+  io.stderr(`volo: ${address}, in the chat at ${j.served.map((e) => chatLink(e.address.url, e.reg.id)).join(' and ')}\n`)
   io.stderr(messagesOnly ? 'volo: turns typed here stay here\n' : `volo: turns typed here are copied to the chat and kept on ` +
-    `${relays.map((r) => serverName(r, io.env)).join(' and ')} for 7 days, in plain text; "volo --messages-only ${command}" keeps them here\n`)
+    `${urls.map((u) => serverName(u, io.env)).join(' and ')} for 7 days, in plain text; "volo --messages-only ${command}" keeps them here\n`)
 }
 
 // The folder's other live agents that no terminal holds and that nobody started for a week: their sessions ended and

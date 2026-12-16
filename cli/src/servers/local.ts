@@ -118,10 +118,10 @@ export const NOT_RUNNING = 'The local server is not running.'
 
 type Probe = 'ready' | 'absent' | { problem: string }
 
-async function probe(relay: string, ownerToken: string, port: number): Promise<Probe> {
+async function probe(url: string, ownerToken: string, port: number): Promise<Probe> {
   let res: Response
   try {
-    res = await fetch(`${relay}/agents`, { headers: { Authorization: `Bearer ${ownerToken}` }, signal: AbortSignal.timeout(5000) })
+    res = await fetch(`${url}/agents`, { headers: { Authorization: `Bearer ${ownerToken}` }, signal: AbortSignal.timeout(5000) })
   } catch { return 'absent' }
   const body = await res.text()
   if (res.status === 401) return { problem: `Another volo server, with a different owner token, is running on port ${port}.` }
@@ -133,7 +133,7 @@ async function probe(relay: string, ownerToken: string, port: number): Promise<P
 // The port is localServerPort's. When another program holds a port the user did not choose, the server starts on a free
 // one instead; the server found is remembered, so every command finds it.
 export async function ensureLocalServer(o: { env: NodeJS.ProcessEnv; start?: (port: number) => Promise<unknown> | void
-  readyMs?: number }): Promise<{ relay: string; ownerToken: string } | { problem: string }> {
+  readyMs?: number }): Promise<{ url: string; ownerToken: string } | { problem: string }> {
   const ownerToken = localOwnerToken(), chosen = Boolean(chosenPort(o.env))
   const lock = join(serverDir(), 'start.lock')
   const deadline = Date.now() + (o.readyMs ?? 90_000)
@@ -141,10 +141,10 @@ export async function ensureLocalServer(o: { env: NodeJS.ProcessEnv; start?: (po
   try {
     for (;;) {
       // Re-read each time: a server that another caller started on a free port saves that port once ready.
-      const port = starting ?? localServerPort(o.env), relay = `http://localhost:${port}`
-      let state = await probe(relay, ownerToken, port)
+      const port = starting ?? localServerPort(o.env), url = `http://localhost:${port}`
+      let state = await probe(url, ownerToken, port)
       if (state === 'absent' && !(await portFree(port))) state = { problem: `Port ${port} is used by another program.` }
-      if (state === 'ready') { saveServerPort(port); return { relay, ownerToken } }
+      if (state === 'ready') { saveServerPort(port); return { url, ownerToken } }
       // While a server starts, wrangler may answer before the worker is up; only a settled port is a problem.
       const settled = starting === undefined && (locked || !existsSync(lock))
       if (state !== 'absent' && settled && (chosen || !o.start)) return state
