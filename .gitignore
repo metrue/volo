@@ -9,3 +9,4 @@ app/fastlane/report.xml
 app/fastlane/README.md
 app/Gemfile.lock
 cli/LICENSE
+app/Team.xcconfig
