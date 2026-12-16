@@ -6,7 +6,7 @@ import { getAdapter } from '../../src/adapters/index.js'
 import { onPath } from '../../src/commands/command.js'
 import { agents, scratch } from './shared.js'
 
-// What the README says each harness's own sandbox holds, under volo up. Every probe leaves its result in a file, so
+// What docs/harness.md says each harness's own sandbox holds, under volo up. Every probe leaves its result in a file, so
 // the host reads what happened instead of trusting the reply. The folders are under the home directory: Codex's
 // sandbox leaves the system's temporary folders writable.
 const TEST_MS = 5 * 60_000

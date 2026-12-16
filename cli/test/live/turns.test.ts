@@ -193,7 +193,7 @@ describe('permission prompts', () => {
   }, TEST_MS)
 })
 
-// README.md's "Which harness options work" states these; "volo up" refuses the ones that drop the session.
+// docs/harness.md's "Which harness options work" states these; "volo up" refuses the ones that drop the session.
 describe('options that move the turn or drop the session', () => {
   test.skipIf(!versions.claude)('claude --worktree <name>: made once, at the first turn, and the second turn remembers the first', async () => {
     const a = agent('claude', { git: true })

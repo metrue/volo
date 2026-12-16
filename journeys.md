@@ -29,7 +29,7 @@ The rest supports them. The app (L) is one more way to reach agents from anywher
 | K | An account with a free plan, and Pro | volo cloud |
 | L | A native app for iPhone and Mac, with a notification when an agent replies | TestFlight |
 | M | Look after agents: list, inspect, rotate a link, remove, diagnose | `volo ls`, `rotate`, `rm`, `doctor` |
-| N | Find out what volo is and how to start, in English and Chinese | volo.science, the READMEs |
+| N | Find out what volo is and how to start, in English and Chinese | volo.science, the READMEs and `docs/` |
 
 ## How a line is checked
 
@@ -204,9 +204,9 @@ Capability M.
 
 ### 14. The site
 
-Capability N. volo.science is kept and checked with volo cloud; it renders the READMEs of this repository as its docs.
+Capability N. volo.science is kept and checked with volo cloud; it renders the READMEs and `docs/` of this repository as its docs.
 
-- `README.zh-CN.md` has every section of `README.md`. `ci`
+- `README.zh-CN.md` has every section of `README.md`, and `docs/zh-CN/` every file and section of `docs/`. `ci`
 
 ## When the journeys are walked
 

@@ -21,7 +21,7 @@ npm run build -w cli && npm link -w cli   # volo on PATH, running from this clon
 ## Check a change
 
 ```sh
-npm test --workspaces --include-workspace-root --if-present   # server and CLI tests, and the README translation check
+npm test --workspaces --include-workspace-root --if-present   # server and CLI tests, and the docs' translation check
 npm run typecheck --workspaces --if-present
 npm run chat-test -w cli                                      # the chat in headless Chrome, after a build
 ```
@@ -33,7 +33,7 @@ CI runs these on every pull request, with the packaging checks. Nothing in CI ca
 ## What a pull request needs
 
 - **One change**, as small as it can be, with the tests that would have caught it.
-- **The docs in the same pull request.** `README.zh-CN.md` translates `README.md` in full, and the root `npm test` fails when the two drift. A change to a credential updates `credentials.md`.
+- **The docs in the same pull request.** `README.zh-CN.md` translates `README.md` in full, and `docs/zh-CN/` each file of `docs/`; the root `npm test` fails when a pair drifts. A change to a credential updates `credentials.md`.
 - **What you ran.** [journeys.md](journeys.md) lists what volo gives its users and how each line is checked. Say in the description which of the lines your change can reach you ran, and on what; a line you could not run is written as not run.
 - **The invariants.** [AGENTS.md](AGENTS.md) lists what a change must keep: the protocol version, what is stored and under which name, the limits. It is written for coding agents and reads as well for people.
 
