@@ -179,7 +179,7 @@ test('ensureLocalServer returns the running server when it answers for the local
   serve(port, answerFor(localOwnerToken()))
   let started = 0
   const r = await ensureLocalServer({ env: { VOLO_SERVER_PORT: String(port) }, start: () => { started++ } })
-  expect(r).toEqual({ relay: `http://localhost:${port}`, ownerToken: localOwnerToken() })
+  expect(r).toEqual({ url: `http://localhost:${port}`, ownerToken: localOwnerToken() })
   expect(started).toBe(0)
   expect(localServerUrl({})).toBe(`http://localhost:${port}`)
 })
@@ -192,7 +192,7 @@ test('ensureLocalServer starts the server once when two callers race', async () 
   const [a, b] = await Promise.all([ensureLocalServer({ env, start }), ensureLocalServer({ env, start })])
   expect(started).toBe(1)
   expect(a).toEqual(b)
-  expect(a).toEqual({ relay: `http://localhost:${port}`, ownerToken: localOwnerToken() })
+  expect(a).toEqual({ url: `http://localhost:${port}`, ownerToken: localOwnerToken() })
   expect(existsSync(join(serverDir(), 'start.lock'))).toBe(false)
 })
 
@@ -284,7 +284,7 @@ test('ensureLocalServer moves to a free port when another program holds the save
   const r = await ensureLocalServer({ env: {}, start: (port) => { startedOn.push(port); serve(port, answerFor(localOwnerToken())) } })
   expect(startedOn).toHaveLength(1)
   expect(startedOn[0]).not.toBe(held)
-  expect(r).toEqual({ relay: `http://localhost:${startedOn[0]}`, ownerToken: localOwnerToken() })
+  expect(r).toEqual({ url: `http://localhost:${startedOn[0]}`, ownerToken: localOwnerToken() })
   expect(localServerUrl({})).toBe(`http://localhost:${startedOn[0]}`)
 })
 
@@ -305,7 +305,7 @@ test('the default port moves too when a program that does not answer HTTP holds 
     const startedOn: number[] = []
     const r = await ensureLocalServer({ env: {}, start: (port) => { startedOn.push(port); serve(port, answerFor(localOwnerToken())) } })
     expect(startedOn).toHaveLength(1)
-    expect(r).toEqual({ relay: `http://localhost:${startedOn[0]}`, ownerToken: localOwnerToken() })
+    expect(r).toEqual({ url: `http://localhost:${startedOn[0]}`, ownerToken: localOwnerToken() })
   } finally { tcp.close() }
 })
 
@@ -319,5 +319,5 @@ test('two workers starting together while another program holds the port start o
   const [a, b] = await Promise.all([ensureLocalServer({ env: {}, start }), ensureLocalServer({ env: {}, start })])
   expect(startedOn).toHaveLength(1)
   expect(a).toEqual(b)
-  expect(a).toEqual({ relay: `http://localhost:${startedOn[0]}`, ownerToken: localOwnerToken() })
+  expect(a).toEqual({ url: `http://localhost:${startedOn[0]}`, ownerToken: localOwnerToken() })
 })

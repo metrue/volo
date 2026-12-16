@@ -96,7 +96,7 @@ export async function up(argv: string[], io: Io): Promise<number> {
     state.cwd = cwd
     const fresh = values.new && state.started
     if (fresh) Object.assign(state, { sessionId: undefined, ...adapter.newSession() })
-    for (const e of enrolled) state.links[e.address.name] = { relay: e.address.relay, agentToken: e.reg.agentToken }
+    for (const e of enrolled) state.links[e.address.name] = { relay: e.address.url, agentToken: e.reg.agentToken }
 
     // Registering returns the only copy of the URL, so it is printed before anything that can fail, refuse or wait.
     io.stdout(`agent:  ${address}   (${shown([adapter.command, ...rest])})\n`)
@@ -114,7 +114,7 @@ export async function up(argv: string[], io: Io): Promise<number> {
         `unchanged, and not stored on this machine; "volo rotate ${address}" issues a new one`}\n`)
     }
     io.stdout('this agent in the chat:\n')
-    for (const e of enrolled) io.stdout(`  ${`${e.address.name}:`.padEnd(8)}${chatLink(e.address.relay, e.reg.id)}\n`)
+    for (const e of enrolled) io.stdout(`  ${`${e.address.name}:`.padEnd(8)}${chatLink(e.address.url, e.reg.id)}\n`)
     const firstUrl = enrolled.find((e) => e.reg.url)?.reg.url
     if (firstUrl && io.isTTY && !values['no-open']) {
       const owned = enrolled.find((e) => !e.unreachable && e.address.owner)

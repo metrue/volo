@@ -10,7 +10,7 @@ const NOT_LOGGED_IN = 'Not logged in. Run "volo login" first.'
 
 type Enrolment = Parameters<ServerClient['register']>[1]
 type Registration = Awaited<ReturnType<ServerClient['register']>>
-type Address = { name: LinkName; relay: string; agentToken?: string; owner?: string }
+type Address = { name: LinkName; url: string; agentToken?: string; owner?: string }
 type Enrolled = { client: ServerClient; reg: Registration; address: Address; unreachable?: string }
 type Problem = [LinkName, string]
 
@@ -20,14 +20,14 @@ export async function enrol(io: Io, saved: AgentState | undefined, e: Enrolment)
   const login = remoteLogin(io.env)
   const savedRemote = saved?.links.remote
   const remoteServer = savedRemote?.agentToken ? savedRemote.relay : login?.relay
-  const remote: Address | undefined = remoteServer ? { name: 'remote', relay: remoteServer, agentToken: savedRemote?.agentToken,
+  const remote: Address | undefined = remoteServer ? { name: 'remote', url: remoteServer, agentToken: savedRemote?.agentToken,
     owner: login?.relay === remoteServer ? login.ownerToken : undefined } : undefined
   const enrolment: Enrolment = { ...e, links: remote ? ['local', 'remote'] : ['local'] }
   const at = (a: Address) => enrolAt(io, saved, a, enrolment).then((r) => ({ name: a.name, r }))
   const local = async () => {
     const l = await localServer(io, true)
     return 'problem' in l ? { name: 'local' as const, r: l }
-      : at({ name: 'local', relay: l.relay, agentToken: saved?.links.local?.agentToken, owner: l.ownerToken })
+      : at({ name: 'local', url: l.url, agentToken: saved?.links.local?.agentToken, owner: l.ownerToken })
   }
   const enrolled: Enrolled[] = [], problems: Problem[] = []
   for (const { name, r } of await Promise.all([local(), ...remote ? [at(remote)] : []])) {
@@ -43,7 +43,7 @@ export function serving(io: Io, enrolled: Enrolled[], problems: Problem[], live 
   const older: Problem[] = []
   const served = enrolled.filter((e) => {
     if (e.unreachable) {
-      io.stderr(`${e.address.relay} is unreachable (${e.unreachable}); the ${e.address.name} address is served once it answers.\n`)
+      io.stderr(`${e.address.url} is unreachable (${e.unreachable}); the ${e.address.name} address is served once it answers.\n`)
     } else if (e.reg.protocol !== PROTOCOL || (live && !e.reg.live)) {
       older.push([e.address.name, olderServer(e.address, io.env)])
       return false
@@ -69,7 +69,7 @@ export function links(io: Io, served: Enrolled[]): Link[] {
 // Boots with the saved agent token, or registers with the server's owner token. A server that cannot be reached keeps the
 // saved token, so the worker serves that address as soon as the server answers.
 async function enrolAt(io: Io, saved: AgentState | undefined, a: Address, e: Enrolment): Promise<Enrolled | { problem: string }> {
-  const client = newClient(io, a.relay)
+  const client = newClient(io, a.url)
   try {
     if (saved && a.agentToken) {
       try {
@@ -83,7 +83,7 @@ async function enrolAt(io: Io, saved: AgentState | undefined, a: Address, e: Enr
         forgetAgentToken(saved.id, a.name, a.agentToken)
         if (!a.owner) {
           return { problem: `The saved agent credential for ${saved.address} is no longer valid. ` +
-            `The owner must run "${loginCommand(a.relay, io.env)}" and then "volo up" again.` }
+            `The owner must run "${loginCommand(a.url, io.env)}" and then "volo up" again.` }
         }
       }
     }

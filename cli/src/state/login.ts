@@ -7,14 +7,14 @@ export type Config = { relay: string; ownerToken: string }
 
 export const cloudUrl = (env: NodeJS.ProcessEnv) => env.VOLO_CLOUD_URL || 'https://my.volo.science'
 
-export const isCloud = (relay: string, env: NodeJS.ProcessEnv) => relay === cloudUrl(env)
+export const isCloud = (url: string, env: NodeJS.ProcessEnv) => url === cloudUrl(env)
 
 // How to log in to a server again: GitHub for volo cloud, its owner token for any other.
-export const loginCommand = (relay: string, env: NodeJS.ProcessEnv) =>
-  isCloud(relay, env) ? 'volo login' : `volo login --host ${relay}`
+export const loginCommand = (url: string, env: NodeJS.ProcessEnv) =>
+  isCloud(url, env) ? 'volo login' : `volo login --host ${url}`
 
-export const serverName = (relay: string, env: NodeJS.ProcessEnv) =>
-  isCloud(relay, env) ? `volo cloud (${new URL(relay).host})` : relay
+export const serverName = (url: string, env: NodeJS.ProcessEnv) =>
+  isCloud(url, env) ? `volo cloud (${new URL(url).host})` : url
 
 export const configFile = () => join(home(), 'config.json')
 

@@ -21,14 +21,14 @@ export type Io = {
   promptSecret?: (question: string) => Promise<string>
   env: NodeJS.ProcessEnv
   hostname?: () => string
-  makeClient?: (relay: string) => ServerClient
+  makeClient?: (url: string) => ServerClient
   serve?: typeof serve
   processes?: typeof processes
   serverBundle?: string
   serverStop?: AbortSignal
   openUrl?: (url: string) => void
   sleep?: (ms: number) => Promise<void>
-  localServer?: (o: { start: boolean }) => Promise<{ relay: string; ownerToken: string } | { problem: string }>
+  localServer?: (o: { start: boolean }) => Promise<{ url: string; ownerToken: string } | { problem: string }>
   restart?: typeof restart
 }
 export type Command = (argv: string[], io: Io) => Promise<number>
@@ -121,17 +121,17 @@ export function parseOptions<O extends ParseArgsOptionsConfig, P extends boolean
 
 // The local server is the one bundled with the CLI that started it: workers of an older volo keep theirs running.
 // volo cloud is redeployed by each release, minutes after the CLI is published.
-export const olderServer = ({ name, relay }: { name: LinkName; relay: string }, env: NodeJS.ProcessEnv) => name === 'local'
-  ? `${relay} runs an older volo server, kept running by workers of an older volo; stop them, then run "volo up" again.`
-  : isCloud(relay, env) ? `${serverName(relay, env)} runs an older volo; it is updated with each release, so try again in a few minutes.`
-    : `${relay} runs an older volo server; restart it with this version.`
+export const olderServer = ({ name, url }: { name: LinkName; url: string }, env: NodeJS.ProcessEnv) => name === 'local'
+  ? `${url} runs an older volo server, kept running by workers of an older volo; stop them, then run "volo up" again.`
+  : isCloud(url, env) ? `${serverName(url, env)} runs an older volo; it is updated with each release, so try again in a few minutes.`
+    : `${url} runs an older volo server; restart it with this version.`
 
-export const newClient = (io: Io, relay: string) => (io.makeClient ?? ((r) => new ServerClient(r)))(relay)
+export const newClient = (io: Io, url: string) => (io.makeClient ?? ((u) => new ServerClient(u)))(url)
 
 export const localServer = (io: Io, start: boolean) => (io.localServer ?? ((o) =>
   ensureLocalServer({ env: io.env, start: o.start ? (port) => startBackgroundServer(io.env, port) : undefined })))({ start })
 
-export type OwnedServer = { name: LinkName; relay: string; owner: string; client: ServerClient }
+export type OwnedServer = { name: LinkName; url: string; owner: string; client: ServerClient }
 
 // The owner's servers on this machine: the local server and the remote login. The local server runs only while an agent
 // here does, so it is started only for an agent of this machine with a local address, which it keeps; it stops again
@@ -139,10 +139,10 @@ export type OwnedServer = { name: LinkName; relay: string; owner: string; client
 export async function servers(io: Io, id?: string): Promise<OwnedServer[]> {
   const found: OwnedServer[] = []
   const local = await localServer(io, Boolean(id && readAgent(id)?.links.local))
-  if (!('problem' in local)) found.push({ name: 'local', relay: local.relay, owner: local.ownerToken, client: newClient(io, local.relay) })
+  if (!('problem' in local)) found.push({ name: 'local', url: local.url, owner: local.ownerToken, client: newClient(io, local.url) })
   else if (liveWorkers()) io.stderr('The local server does not answer; run "volo doctor".\n')
   const remote = remoteLogin(io.env)
-  if (remote) found.push({ name: 'remote', relay: remote.relay, owner: remote.ownerToken, client: newClient(io, remote.relay) })
+  if (remote) found.push({ name: 'remote', url: remote.relay, owner: remote.ownerToken, client: newClient(io, remote.relay) })
   if (!found.length) {
     throw new Refusal('No agent runs here, and this machine is not logged in. Start one with "volo up", or log in with "volo login".')
   }
@@ -152,7 +152,7 @@ export async function servers(io: Io, id?: string): Promise<OwnedServer[]> {
 export const printUrl = (io: Io, name: LinkName, url: string) => io.stdout(`${`${name}:`.padEnd(8)}${url}\n`)
 
 // An agent's conversation in its server's chat.
-export const chatLink = (relay: string, id: string) => `${relay}/#${id}`
+export const chatLink = (url: string, id: string) => `${url}/#${id}`
 // What --json prints on stdout: one JSON document, without its undefined fields. Errors stay text on stderr.
 export const printJson = (io: Io, value: unknown) => io.stdout(`${JSON.stringify(value, null, 2)}\n`)
 
@@ -165,7 +165,7 @@ export async function onEvery<T>(io: Io, run: (r: OwnedServer) => Promise<T>, ea
   for (const r of await servers(io, id)) {
     try { each(r, await run(r)); served++ } catch (e) {
       if (e instanceof ServerError) { if (!notFound(e)) throw e; missing = e; continue }
-      io.stderr(`The ${r.name} server (${r.relay}) did not answer: ${(e as Error).message}\n`)
+      io.stderr(`The ${r.name} server (${r.url}) did not answer: ${(e as Error).message}\n`)
       unanswered.push(r.name)
     }
   }
@@ -174,11 +174,11 @@ export async function onEvery<T>(io: Io, run: (r: OwnedServer) => Promise<T>, ea
 }
 
 // Agents that run here started before this login: they gain its address when restarted.
-export async function saveLogin(io: Io, relay: string, ownerToken: string, who?: string): Promise<void> {
-  writeConfig({ relay, ownerToken })
-  const name = serverName(relay, io.env)
+export async function saveLogin(io: Io, url: string, ownerToken: string, who?: string): Promise<void> {
+  writeConfig({ relay: url, ownerToken })
+  const name = serverName(url, io.env)
   io.stdout(`Logged in to ${name}${who ? ` as ${who}` : ''}\n`)
-  const elsewhere = listAgents().filter((a) => a.links.remote?.relay !== relay)
+  const elsewhere = listAgents().filter((a) => a.links.remote?.relay !== url)
   if (!elsewhere.length) return
   const local = (await servers(io)).find((r) => r.name === 'local')
   const listed = local ? await local.client.list(local.owner).catch(() => []) : []

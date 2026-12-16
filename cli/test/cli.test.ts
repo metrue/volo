@@ -24,11 +24,11 @@ const saveAgent = () => writeAgent({ id: 'rev-air', address: 'rev@air', harness:
 
 const crew = (o: Partial<RoomState> = {}): RoomState =>
   ({ name: 'crew', agents: [{ id: 'rev-air', address: 'rev@air' }, { id: 'api-air', address: 'api@air' }], turns: 3, limit: 100, quiet: true, ...o })
-const LOCAL = { relay: 'http://localhost:8787', ownerToken: 'LOCAL-OWNER' }
+const LOCAL = { url: 'http://localhost:8787', ownerToken: 'LOCAL-OWNER' }
 const status = (id: string, online: boolean, queued: number, o: Partial<AgentStatus> = {}): AgentStatus =>
   ({ id, address: id.replace('-', '@'), harness: 'claude', online, lastSeen: null, queued, ...o })
 type Setup = { env?: NodeJS.ProcessEnv; isTTY?: boolean; secret?: string; messages?: Message[]; sendError?: Error; listError?: Error
-  local?: { relay: string; ownerToken: string }; lists?: Record<string, AgentStatus[]>; sendErrorOn?: Record<string, Error>
+  local?: { url: string; ownerToken: string }; lists?: Record<string, AgentStatus[]>; sendErrorOn?: Record<string, Error>
   removeErrorOn?: Record<string, Error>; listErrorOn?: Record<string, Error>; rotateErrorOn?: Record<string, Error>
   oldServers?: string[]; polls?: Array<{ pending: true; interval?: number } | { token: string; login: string } | Error>
   logoutError?: Error; rooms?: Record<string, RoomState[]>; changeError?: Error; feed?: Array<{ posts: Post[]; state: RoomState }> }
@@ -40,37 +40,37 @@ function setup(opts: Setup = {}) {
   let issued = 0
   const logins = [...(opts.polls ?? [])], opened: string[] = [], slept: number[] = []
   let starts = 0
-  const clientFor = (relay: string) => ({
+  const clientFor = (url: string) => ({
     async list(o: string) {
       calls.push(['list', o])
-      const listError = opts.listErrorOn?.[relay] ?? opts.listError
+      const listError = opts.listErrorOn?.[url] ?? opts.listError
       if (listError) throw listError
-      return opts.lists?.[relay] ?? [
+      return opts.lists?.[url] ?? [
         { id: 'rev-air', address: 'rev@air', harness: 'claude', online: true, lastSeen: 1_700_000_000_000, queued: 2 },
         { id: 'old-box', address: 'old@box', harness: 'pi', online: false, lastSeen: null, queued: 0 }]
     },
     async send(o: string, id: string, text: string, wait: number, files: Upload[] = []) {
       calls.push(['send', o, id, text, wait, ...files.length ? [files.map((f) => [f.name, f.blob.size])] : []])
-      const e = opts.sendErrorOn?.[relay] ?? opts.sendError
+      const e = opts.sendErrorOn?.[url] ?? opts.sendError
       if (e) throw e
       return polls.shift()!
     },
     async getMessage(o: string, id: string, mid: string, wait: number) { calls.push(['getMessage', o, id, mid, wait]); return polls.shift()! },
     async rotate(o: string, id: string) {
       calls.push(['rotate', o, id])
-      if (opts.rotateErrorOn?.[relay]) throw opts.rotateErrorOn[relay]
-      return { url: `${relay}/a/rev-air/NEW` }
+      if (opts.rotateErrorOn?.[url]) throw opts.rotateErrorOn[url]
+      return { url: `${url}/a/rev-air/NEW` }
     },
     async chat(o: string) {
-      calls.push(['chat', relay, o])
-      if (opts.oldServers?.includes(relay)) throw new ServerError(404, 'not found')
-      return { url: `${relay}/signin/CODE${++issued}` }
+      calls.push(['chat', url, o])
+      if (opts.oldServers?.includes(url)) throw new ServerError(404, 'not found')
+      return { url: `${url}/signin/CODE${++issued}` }
     },
     async startLogin() {
       return { deviceCode: 'DEV', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', interval: 5 }
     },
     async pollLogin(code: string) {
-      calls.push(['pollLogin', relay, code])
+      calls.push(['pollLogin', url, code])
       const next = logins.shift()!
       if (next instanceof Error) throw next
       return next
@@ -80,26 +80,26 @@ function setup(opts: Setup = {}) {
       if (opts.logoutError) throw opts.logoutError
     },
     async rooms() {
-      if (opts.oldServers?.includes(relay)) throw new ServerError(404, 'not found')
-      return opts.rooms?.[relay] ?? []
+      if (opts.oldServers?.includes(url)) throw new ServerError(404, 'not found')
+      return opts.rooms?.[url] ?? []
     },
     async changeRoom(o: string, name: string, change: object) {
-      calls.push(['changeRoom', relay, name, change])
+      calls.push(['changeRoom', url, name, change])
       if (opts.changeError) throw opts.changeError
       return crew({ name })
     },
-    async closeRoom(o: string, name: string) { calls.push(['closeRoom', relay, name]) },
-    async post(o: string, name: string, text: string) { calls.push(['post', relay, name, text]); return { seq: 7, from: 'captain', text, at: 1 } },
+    async closeRoom(o: string, name: string) { calls.push(['closeRoom', url, name]) },
+    async post(o: string, name: string, text: string) { calls.push(['post', url, name, text]); return { seq: 7, from: 'captain', text, at: 1 } },
     async posts(o: string, name: string, since: number) { calls.push(['posts', name, since]); return opts.feed!.shift()! },
     async remove(o: string, id: string) {
       calls.push(['remove', o, id])
-      if (opts.removeErrorOn?.[relay]) throw opts.removeErrorOn[relay]
+      if (opts.removeErrorOn?.[url]) throw opts.removeErrorOn[url]
     },
   })
   const io: Io = {
     stdout: (s) => out.push(s), stderr: (s) => err.push(s), isTTY: opts.isTTY ?? false,
     promptSecret: async () => opts.secret ?? '',
-    env: opts.env ?? {}, makeClient: (relay) => { calls.push(['makeClient', relay]); return clientFor(relay) as never },
+    env: opts.env ?? {}, makeClient: (url) => { calls.push(['makeClient', url]); return clientFor(url) as never },
     localServer: async ({ start }) => { if (start) starts++; return opts.local ?? { problem: NOT_RUNNING } },
     openUrl: (url) => { opened.push(url) }, sleep: async (ms) => { slept.push(ms) },
   }
@@ -128,7 +128,7 @@ const stateFor = (id: string) =>
 test('login asks to restart the agents running here', async () => {
   stateFor('rev-air'); stateFor('cx-air'); stateFor('old-box')
   const running = [status('rev-air', true, 0), status('cx-air', true, 0)]
-  const s = setup({ env: { VOLO_OWNER_TOKEN: OWNER }, local: LOCAL, lists: { [LOCAL.relay]: [...running, status('old-box', false, 0)] } })
+  const s = setup({ env: { VOLO_OWNER_TOKEN: OWNER }, local: LOCAL, lists: { [LOCAL.url]: [...running, status('old-box', false, 0)] } })
   expect(await main(['login', '--host', 'https://server.test'], s.io)).toBe(0)
   expect(s.out()).toBe('Logged in to https://server.test\nRestart cx@air, rev@air to give them an address on https://server.test too.\n')
   expect(s.err()).toBe('')
@@ -212,7 +212,7 @@ const HOUR = 3_600_000
 test('ls merges both servers into one row per agent, with its model, its uptime and its inbox', async () => {
   login()
   const s = setup({ local: LOCAL, lists: {
-    [LOCAL.relay]: [status('rev-air', true, 1, { startedAt: Date.now() - 26 * HOUR, model: 'claude-opus-5-5' }), status('loc-air', true, 0, { startedAt: Date.now() - 90_000 })],
+    [LOCAL.url]: [status('rev-air', true, 1, { startedAt: Date.now() - 26 * HOUR, model: 'claude-opus-5-5' }), status('loc-air', true, 0, { startedAt: Date.now() - 90_000 })],
     'https://server.test': [status('rev-air', false, 2, { startedAt: Date.now() - 26 * HOUR, model: 'claude-sonnet-5-5' }), status('far-box', true, 0)] } })
   expect(await main(['ls'], s.io)).toBe(0)
   const lines = s.out().trim().split('\n')
@@ -237,9 +237,9 @@ test('ls with only the remote login lists the remote agents, and says nothing of
 })
 
 const saveBoth = () => writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'claude', started: true,
-  links: { local: { relay: LOCAL.relay, agentToken: AGENT }, remote: { relay: 'https://server.test', agentToken: AGENT } } })
+  links: { local: { relay: LOCAL.url, agentToken: AGENT }, remote: { relay: 'https://server.test', agentToken: AGENT } } })
 const saveLocal = () => writeAgent({ id: 'loc-air', address: 'loc@air', harness: 'claude', started: true,
-  cwd: '/work/blog', links: { local: { relay: LOCAL.relay, agentToken: AGENT } } })
+  cwd: '/work/blog', links: { local: { relay: LOCAL.url, agentToken: AGENT } } })
 
 test('ls lists the agents saved here as stopped while they do not run, with or without the local server', async () => {
   saveLocal()
@@ -247,21 +247,21 @@ test('ls lists the agents saved here as stopped while they do not run, with or w
   expect(await main(['ls'], off.io)).toBe(0)
   expect(off.out()).toMatch(/\nloc@air\s+claude\s+stopped\n$/)
   expect(off.err()).toBe('')
-  const on = setup({ local: LOCAL, lists: { [LOCAL.relay]: [status('loc-air', false, 1)] } })
+  const on = setup({ local: LOCAL, lists: { [LOCAL.url]: [status('loc-air', false, 1)] } })
   expect(await main(['ls'], on.io)).toBe(0)
   expect(on.out()).toMatch(/\nloc@air\s+claude\s+stopped\s+1\n$/)
 })
 
 test('ls -l and ls <address> show each agent\'s details: model, folder, where it works, status, and its state and chat link on each server', async () => {
   login()
-  const lists = { [LOCAL.relay]: [status('rev-air', true, 2, { cwd: '/work/rev', startedAt: Date.now() - 3 * HOUR - 5 * 60_000, model: 'claude-opus-5-5',
+  const lists = { [LOCAL.url]: [status('rev-air', true, 2, { cwd: '/work/rev', startedAt: Date.now() - 3 * HOUR - 5 * 60_000, model: 'claude-opus-5-5',
     workdir: '/work/rev/.claude/worktrees/ux', sandbox: 'shell commands' })],
     'https://server.test': [status('rev-air', false, 0, { lastSeen: Date.UTC(2026, 11, 9, 10, 0) }), status('far-box', true, 0)] }
   const one = setup({ local: LOCAL, lists })
   expect(await main(['ls', 'rev@air'], one.io)).toBe(0)
   expect(one.out()).toBe('rev@air\n  harness:  claude\n  model:    claude-opus-5-5\n  folder:   /work/rev\n  works in: /work/rev/.claude/worktrees/ux\n  sandbox:  shell commands\n' +
     '  status:   local online, remote offline, up 3h 5m, 2 in inbox\n' +
-    `  local:    ${'online'.padEnd(34)}  ${LOCAL.relay}/#rev-air\n` +
+    `  local:    ${'online'.padEnd(34)}  ${LOCAL.url}/#rev-air\n` +
     `  remote:   offline since 2026-12-09 10:00 UTC  https://server.test/#rev-air\n`)
   const all = setup({ local: LOCAL, lists })
   expect(await main(['ls', '-l'], all.io)).toBe(0)
@@ -271,10 +271,10 @@ test('ls -l and ls <address> show each agent\'s details: model, folder, where it
 test('ls --json prints each agent, and ls <address> --json that one, with its state and chat link on each server', async () => {
   login()
   const startedAt = Date.now() - HOUR
-  const lists = { [LOCAL.relay]: [status('rev-air', true, 2, { cwd: '/work/rev', startedAt, model: 'claude-opus-5-5' })],
+  const lists = { [LOCAL.url]: [status('rev-air', true, 2, { cwd: '/work/rev', startedAt, model: 'claude-opus-5-5' })],
     'https://server.test': [status('rev-air', false, 0, { lastSeen: Date.UTC(2026, 11, 9, 10, 0) }), status('far-box', true, 0)] }
   const rev = { address: 'rev@air', harness: 'claude', live: false, model: 'claude-opus-5-5', folder: '/work/rev', status: 'local online, remote offline',
-    startedAt: new Date(startedAt).toISOString(), inbox: 2, links: [{ link: 'local', state: 'online', chat: `${LOCAL.relay}/#rev-air` },
+    startedAt: new Date(startedAt).toISOString(), inbox: 2, links: [{ link: 'local', state: 'online', chat: `${LOCAL.url}/#rev-air` },
       { link: 'remote', state: 'offline', chat: 'https://server.test/#rev-air', lastSeen: '2026-12-09T10:00:00.000Z' }] }
   const all = setup({ local: LOCAL, lists })
   expect(await main(['ls', '--json'], all.io)).toBe(0)
@@ -290,7 +290,7 @@ test('ls --json prints each agent, and ls <address> --json that one, with its st
 
 test('ls marks a terminal session: held with its note while it takes no message, closed once it ends', async () => {
   const note = 'a turn typed in the terminal is running'
-  const lists = { [LOCAL.relay]: [status('ses-air', false, 1, { live: true, note }), status('old-air', false, 0, { live: true })] }
+  const lists = { [LOCAL.url]: [status('ses-air', false, 1, { live: true, note }), status('old-air', false, 0, { live: true })] }
   const s = setup({ local: LOCAL, lists })
   expect(await main(['ls'], s.io)).toBe(0)
   expect(s.out().trim().split('\n').slice(1)).toEqual([expect.stringMatching(/^ses@air\s+claude \(terminal\)\s+held\s+1$/),
@@ -302,7 +302,7 @@ test('ls marks a terminal session: held with its note while it takes no message,
 
 test('ls marks an agent unknown, not offline, on a server this machine is no longer logged in to', async () => {
   saveBoth()
-  const s = setup({ local: LOCAL, lists: { [LOCAL.relay]: [status('rev-air', true, 0)] } })
+  const s = setup({ local: LOCAL, lists: { [LOCAL.url]: [status('rev-air', true, 0)] } })
   expect(await main(['ls'], s.io)).toBe(0)
   expect(s.out().trim().split('\n')[1]).toMatch(/^rev@air\s+claude\s+local online, remote unknown\s+0$/)
 })
@@ -342,7 +342,7 @@ test('send to an agent saved here that no server knows says it is stopped, and w
 
 test.each([['rm'], ['rotate'], ['ls']])('%s starts the local server for an agent saved here with a local address, and only then', async (command) => {
   saveLocal()
-  const local = setup({ local: LOCAL, lists: { [LOCAL.relay]: [status('loc-air', false, 0)] } })
+  const local = setup({ local: LOCAL, lists: { [LOCAL.url]: [status('loc-air', false, 0)] } })
   await main([command, 'loc@air'], local.io)
   expect(local.starts()).toBe(1)
   login(); saveAgent()
@@ -428,7 +428,7 @@ test('send goes through the local server when the worker is there, else the remo
   expect(await main(['send', 'rev@air', 'hi'], s.io)).toBe(0)
   expect(s.calls.filter((c) => c[0] === 'send')).toEqual([['send', 'LOCAL-OWNER', 'rev-air', 'hi', 60]])
   expect(s.out()).toBe('local answer\n')
-  const r = setup({ local: LOCAL, sendErrorOn: { [LOCAL.relay]: new ServerError(404, 'not found') },
+  const r = setup({ local: LOCAL, sendErrorOn: { [LOCAL.url]: new ServerError(404, 'not found') },
     messages: [msg('queued'), msg('done', { reply: 'remote answer' })] })
   expect(await main(['send', 'rev@air', 'hi'], r.io)).toBe(0)
   expect(r.calls.filter((c) => c[0] === 'send').map((c) => c[1])).toEqual(['LOCAL-OWNER', OWNER])
@@ -582,7 +582,7 @@ test('room add moves agents named with or without their machine into a room and 
 
 test('logged in, a room is made on the remote server; one that exists stays on its server, an agent with no address there is refused, and so is one in a room on the other server', async () => {
   login()
-  const both = { [LOCAL.relay]: [status('rev-air', true, 0), status('api-air', true, 0), status('web-air', true, 0)], ...twoAgents }
+  const both = { [LOCAL.url]: [status('rev-air', true, 0), status('api-air', true, 0), status('web-air', true, 0)], ...twoAgents }
   const fresh = setup({ local: LOCAL, lists: both })
   expect(await main(['room', 'add', 'crew', 'rev'], fresh.io)).toBe(0)
   expect(fresh.calls).toContainEqual(['changeRoom', REMOTE, 'crew', { add: ['rev-air'] }])
@@ -593,7 +593,7 @@ test('logged in, a room is made on the remote server; one that exists stays on i
   expect(local.err()).toBe('web has no address on https://server.test, where the room is made; "volo ls -l" shows each agent\'s addresses, ' +
     'and an agent started before "volo login" gets one there once it is restarted.\n')
 
-  const old = setup({ local: LOCAL, lists: both, rooms: { [LOCAL.relay]: [crew({ agents: [] })] } })
+  const old = setup({ local: LOCAL, lists: both, rooms: { [LOCAL.url]: [crew({ agents: [] })] } })
   expect(await main(['room', 'add', 'crew', 'api@box'], old.io)).toBe(1)
   expect(old.err()).toBe('api@box has no address on this machine, where the room is; "volo ls -l" shows each agent\'s addresses.\n')
   for (const s of [local, old]) expect(s.calls.filter(([c]) => c === 'changeRoom')).toHaveLength(0)
@@ -602,7 +602,7 @@ test('logged in, a room is made on the remote server; one that exists stays on i
   expect(await main(['room', 'add', 'crew', 'rev'], there.io)).toBe(0)
   expect(there.calls).toContainEqual(['changeRoom', REMOTE, 'crew', { add: ['rev-air'] }])
 
-  const taken = setup({ local: LOCAL, lists: both, rooms: { [LOCAL.relay]: [crew({ name: 'far' })] } })
+  const taken = setup({ local: LOCAL, lists: both, rooms: { [LOCAL.url]: [crew({ name: 'far' })] } })
   expect(await main(['room', 'add', 'near', 'rev'], taken.io)).toBe(1)
   expect(taken.err()).toBe('rev@air is in the room far on this machine, and an agent is in one room at a time; take it out with: volo room rm far rev@air\n')
   expect(taken.calls.filter(([c]) => c === 'changeRoom')).toHaveLength(0)
@@ -746,11 +746,11 @@ test('captured output of every command never contains the owner token or an agen
 })
 
 test.each(['http://server.test', 'http://localhost.evil.test', 'ftp://server.test'])(
-  'login refuses %s before reading or sending the token', async (relay) => {
+  'login refuses %s before reading or sending the token', async (url) => {
     const s = setup({ isTTY: true, secret: 'TYPED' })
     let asked = false
     s.io.promptSecret = async () => { asked = true; return 'TYPED' }
-    expect(await main(['login', '--host', relay], s.io)).toBe(1)
+    expect(await main(['login', '--host', url], s.io)).toBe(1)
     expect(s.err()).toContain('must use https')
     expect(asked).toBe(false)
     expect(s.calls).toHaveLength(0)
@@ -765,10 +765,10 @@ test('login --http takes a plain http server, and still refuses what is not http
   expect(s.err()).toContain('must use https')
 })
 
-test.each(['http://localhost:8788', 'http://127.0.0.1:8788', 'http://[::1]:8788'])('login allows plain http for %s', async (relay) => {
+test.each(['http://localhost:8788', 'http://127.0.0.1:8788', 'http://[::1]:8788'])('login allows plain http for %s', async (url) => {
   const s = setup({ env: { VOLO_OWNER_TOKEN: 'TOK' } })
-  expect(await main(['login', '--host', relay], s.io)).toBe(0)
-  expect(readConfig()?.relay).toBe(relay)
+  expect(await main(['login', '--host', url], s.io)).toBe(0)
+  expect(readConfig()?.relay).toBe(url)
 })
 
 test('every command but up and volo claude lets the process end on its own, so piped output is not cut off', () => {
@@ -790,7 +790,7 @@ const unanswered = 'The remote server (https://server.test) did not answer: fetc
 
 test('ls with the remote server unreachable lists the local agents and marks their remote state unknown', async () => {
   login(); saveBoth()
-  const s = setup({ local: LOCAL, lists: { [LOCAL.relay]: [status('rev-air', true, 1)] }, listErrorOn: offline })
+  const s = setup({ local: LOCAL, lists: { [LOCAL.url]: [status('rev-air', true, 1)] }, listErrorOn: offline })
   expect(await main(['ls'], s.io)).toBe(0)
   expect(s.out().trim().split('\n')[1]).toMatch(/^rev@air\s+claude\s+local online, remote unknown\s+1$/)
   expect(s.err()).toBe(unanswered)
@@ -815,7 +815,7 @@ test('rm with a server that did not answer removes the worker where it can and k
 
 test('send goes through the remote server when the local one does not answer', async () => {
   login()
-  const s = setup({ local: LOCAL, sendErrorOn: { [LOCAL.relay]: new TypeError('fetch failed') }, messages: [msg('done', { reply: 'remote answer' })] })
+  const s = setup({ local: LOCAL, sendErrorOn: { [LOCAL.url]: new TypeError('fetch failed') }, messages: [msg('done', { reply: 'remote answer' })] })
   expect(await main(['send', 'rev@air', 'hi'], s.io)).toBe(0)
   expect(s.out()).toBe('remote answer\n')
 })
@@ -828,8 +828,8 @@ test('chat prints a one-time sign-in link for each server', async () => {
   login()
   const s = setup({ local: LOCAL })
   expect(await main(['chat'], s.io)).toBe(0)
-  expect(s.out()).toBe(`local:  ${LOCAL.relay}/signin/CODE1\nremote: ${REMOTE}/signin/CODE2\n${SIGNIN_NOTE}`)
-  expect(issuedOn(s.calls)).toEqual([[LOCAL.relay, 'LOCAL-OWNER'], [REMOTE, OWNER]])
+  expect(s.out()).toBe(`local:  ${LOCAL.url}/signin/CODE1\nremote: ${REMOTE}/signin/CODE2\n${SIGNIN_NOTE}`)
+  expect(issuedOn(s.calls)).toEqual([[LOCAL.url, 'LOCAL-OWNER'], [REMOTE, OWNER]])
   expect(s.text()).not.toContain(OWNER)
 })
 
@@ -837,7 +837,7 @@ test('a server from before the chat is told to restart with this version', async
   login()
   const s = setup({ local: LOCAL, oldServers: [REMOTE] })
   expect(await main(['chat'], s.io)).toBe(1)
-  expect(s.out()).toBe(`local:  ${LOCAL.relay}/signin/CODE1\n${SIGNIN_NOTE}`)
+  expect(s.out()).toBe(`local:  ${LOCAL.url}/signin/CODE1\n${SIGNIN_NOTE}`)
   expect(s.err()).toBe(`${REMOTE} runs an older volo server; restart it with this version.\n`)
 })
 

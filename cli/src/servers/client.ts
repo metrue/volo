@@ -51,14 +51,14 @@ export const fetchTrusting: typeof fetch = async (input, init) => {
 }
 
 export class ServerClient {
-  private relay: string
+  private base: string
 
-  constructor(relay: string, private fetchImpl: typeof fetch = fetchTrusting) {
-    this.relay = relay.replace(/\/+$/, '')
+  constructor(url: string, private fetchImpl: typeof fetch = fetchTrusting) {
+    this.base = url.replace(/\/+$/, '')
   }
 
   private async call(token: string | undefined, method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
-    const url = this.relay + path
+    const url = this.base + path
     let res: Response
     try {
       const json = body !== undefined && !(body instanceof FormData)
@@ -151,7 +151,7 @@ export class ServerClient {
   }
 
   connect(agentToken: string, id: string, on: Hears = {}): Connection {
-    return new Connection(`${this.relay.replace(/^http/, 'ws')}/agents/${enc(id)}/connect`, agentToken, on)
+    return new Connection(`${this.base.replace(/^http/, 'ws')}/agents/${enc(id)}/connect`, agentToken, on)
   }
 
   copy(agentToken: string, id: string, b: CopyBody) {

@@ -34,10 +34,10 @@ const made: string[] = []
 const tmp = (p: string) => { const d = realpathSync(mkdtempSync(join(tmpdir(), p))); made.push(d); return d }
 afterEach(() => { delete process.env.VOLO_HOME; for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }) })
 
-type LocalServer = { relay: string; ownerToken: string } | { problem: string }
-const LOCAL = { relay: 'http://localhost:8787', ownerToken: 'LOCAL-OWNER' }
+type LocalServer = { url: string; ownerToken: string } | { problem: string }
+const LOCAL = { url: 'http://localhost:8787', ownerToken: 'LOCAL-OWNER' }
 function harness(opts: { regUrl?: string | null; result?: 'stopped' | 'replaced'; path?: string; bootError?: Error; bootErrorOn?: string
-  onBoot?: () => void; local?: LocalServer; protocol?: (relay: string) => number | undefined } = {}) {
+  onBoot?: () => void; local?: LocalServer; protocol?: (url: string) => number | undefined } = {}) {
   const out: string[] = []
   const err: string[] = []
   const both: string[] = []
@@ -45,38 +45,38 @@ function harness(opts: { regUrl?: string | null; result?: 'stopped' | 'replaced'
   const registeredOn: string[][] = []
   const booted: unknown[][] = []
   const bootedOn: string[][] = []
-  const relays: string[] = []
+  const urls: string[] = []
   const workerCalls: Array<Parameters<typeof serve>[0]> = []
   const runs: Array<Parameters<typeof processes>[0]> = []
   const savedAtWorkerStart: Array<ReturnType<typeof readAgent>> = []
-  const protocol = (relay: string) => (opts.protocol ? opts.protocol(relay) : PROTOCOL)
-  const clientFor = (relay: string) => ({
+  const protocol = (url: string) => (opts.protocol ? opts.protocol(url) : PROTOCOL)
+  const clientFor = (url: string) => ({
     async register(owner: string, b: unknown) {
       registered.push(b)
-      registeredOn.push([relay, owner])
-      return { address: 'rev@air', id: 'rev-air', agentToken: relay === LOCAL.relay ? 'LOCAL-SECRET' : 'AGENT-SECRET',
-        protocol: protocol(relay), ...(opts.regUrl === null ? {} : { url: opts.regUrl ?? `${relay}/a/rev-air/KEY` }) }
+      registeredOn.push([url, owner])
+      return { address: 'rev@air', id: 'rev-air', agentToken: url === LOCAL.url ? 'LOCAL-SECRET' : 'AGENT-SECRET',
+        protocol: protocol(url), ...(opts.regUrl === null ? {} : { url: opts.regUrl ?? `${url}/a/rev-air/KEY` }) }
     },
-    async chat() { return { url: `${relay}/signin/CODE` } },
+    async chat() { return { url: `${url}/signin/CODE` } },
     async logout() {},
     async boot(token: string, id: string, b: unknown) {
       booted.push([token, id, b])
-      bootedOn.push([relay, token])
+      bootedOn.push([url, token])
       opts.onBoot?.()
-      if (opts.bootError && (!opts.bootErrorOn || opts.bootErrorOn === relay)) throw opts.bootError
-      return { address: 'rev@air', id: 'rev-air', agentToken: 'BOOTED-SECRET', protocol: protocol(relay) }
+      if (opts.bootError && (!opts.bootErrorOn || opts.bootErrorOn === url)) throw opts.bootError
+      return { address: 'rev@air', id: 'rev-air', agentToken: 'BOOTED-SECRET', protocol: protocol(url) }
     },
   })
   const io: Io = {
     stdout: (s) => { out.push(s); both.push(s) }, stderr: (s) => { err.push(s); both.push(s) }, isTTY: false,
     env: { PATH: opts.path ?? bin, HOSTNAME: 'x' },
-    makeClient: (relay) => { relays.push(relay); return clientFor(relay) as never },
+    makeClient: (url) => { urls.push(url); return clientFor(url) as never },
     localServer: async () => opts.local ?? { problem: 'no local server in this test' },
     serve: async (o) => { workerCalls.push(o); savedAtWorkerStart.push(readAgent(o.state.id)); return opts.result ?? 'stopped' },
     processes: (o) => { runs.push(o); return () => ({ send: async () => undefined, close() {} }) },
   }
   return { io, out: () => out.join('\n'), err: () => err.join('\n'), both: () => both.join(''), registered, registeredOn, booted, bootedOn,
-    relays, workerCalls, runs, savedAtWorkerStart }
+    urls, workerCalls, runs, savedAtWorkerStart }
 }
 const upAs = (command: string, ...a: string[]) => ['up', command, '--watch', '--name', 'rev', '--machine', 'air', '--cwd', work, ...a]
 const up = (...a: string[]) => upAs('claude', ...a)
@@ -185,7 +185,7 @@ test('with a saved agent token, up boots with it on the saved server without the
   expect(await main(up(), h.io)).toBe(0)
   expect(h.registered).toHaveLength(0)
   expect(h.booted).toEqual([['OLD-SECRET', 'rev-air', { harness: 'claude', cwd: readAgent('rev-air')!.cwd, links: ['local', 'remote'], version: VERSION, rooms: true }]])
-  expect(h.relays).toEqual(['https://saved.server'])
+  expect(h.urls).toEqual(['https://saved.server'])
   expect(h.savedAtWorkerStart[0]).toMatchObject({ links: { remote: { agentToken: 'BOOTED-SECRET' } }, started: true, cwd: work })
   expect(h.workerCalls[0].links[0].agentToken).toBe('BOOTED-SECRET')
   expect(h.out()).toContain(unchangedUrl)
@@ -378,7 +378,7 @@ test('up enrols with the remote server while the local one is still starting', a
     return LOCAL
   }
   expect(await main(up(), h.io)).toBe(0)
-  expect(h.registeredOn).toEqual([['https://server.test', 'OWNER-SECRET'], [LOCAL.relay, 'LOCAL-OWNER']])
+  expect(h.registeredOn).toEqual([['https://server.test', 'OWNER-SECRET'], [LOCAL.url, 'LOCAL-OWNER']])
   expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['remote', 'AGENT-SECRET']])
 })
 
@@ -386,10 +386,10 @@ test('up with no login registers on the local server only and prints the local u
   rmSync(join(home, 'config.json'))
   const h = harness({ local: LOCAL })
   expect(await main(up(), h.io)).toBe(0)
-  expect(h.registeredOn).toEqual([[LOCAL.relay, 'LOCAL-OWNER']])
+  expect(h.registeredOn).toEqual([[LOCAL.url, 'LOCAL-OWNER']])
   expect(h.out()).toContain('local:  http://localhost:8787/a/rev-air/KEY')
   expect(h.out()).not.toContain('remote:')
-  expect(readAgent('rev-air')?.links).toEqual({ local: { relay: LOCAL.relay, agentToken: 'LOCAL-SECRET' } })
+  expect(readAgent('rev-air')?.links).toEqual({ local: { relay: LOCAL.url, agentToken: 'LOCAL-SECRET' } })
   expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET']])
   expect(h.out() + h.err()).not.toContain('LOCAL-OWNER')
 })
@@ -398,23 +398,23 @@ test('up while logged in registers on both and prints both urls; state has two l
   const h = harness({ local: LOCAL })
   expect(await main(up(), h.io)).toBe(0)
   expect(h.registeredOn).toHaveLength(2)
-  expect(h.registeredOn).toEqual(expect.arrayContaining([[LOCAL.relay, 'LOCAL-OWNER'], ['https://server.test', 'OWNER-SECRET']]))
+  expect(h.registeredOn).toEqual(expect.arrayContaining([[LOCAL.url, 'LOCAL-OWNER'], ['https://server.test', 'OWNER-SECRET']]))
   expect(h.out()).toContain('local:  http://localhost:8787/a/rev-air/KEY')
   expect(h.out()).toContain('remote: https://server.test/a/rev-air/KEY')
-  expect(readAgent('rev-air')?.links).toEqual({ local: { relay: LOCAL.relay, agentToken: 'LOCAL-SECRET' },
+  expect(readAgent('rev-air')?.links).toEqual({ local: { relay: LOCAL.url, agentToken: 'LOCAL-SECRET' },
     remote: { relay: 'https://server.test', agentToken: 'AGENT-SECRET' } })
   expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['remote', 'AGENT-SECRET']])
 })
 
 test('a saved agent boots each link with its own token', async () => {
   writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'claude', started: true, cwd: work,
-    links: { local: { relay: LOCAL.relay, agentToken: 'L-OLD' }, remote: { relay: 'https://saved.server', agentToken: 'R-OLD' } } })
+    links: { local: { relay: LOCAL.url, agentToken: 'L-OLD' }, remote: { relay: 'https://saved.server', agentToken: 'R-OLD' } } })
   rmSync(join(home, 'config.json'))
   const h = harness({ local: LOCAL })
   expect(await main(up(), h.io)).toBe(0)
   expect(h.registered).toHaveLength(0)
   expect(h.bootedOn).toHaveLength(2)
-  expect(h.bootedOn).toEqual(expect.arrayContaining([[LOCAL.relay, 'L-OLD'], ['https://saved.server', 'R-OLD']]))
+  expect(h.bootedOn).toEqual(expect.arrayContaining([[LOCAL.url, 'L-OLD'], ['https://saved.server', 'R-OLD']]))
   expect(h.out()).toContain(unchanged('local: '))
   expect(h.out()).toContain(unchanged('remote:'))
 })
@@ -435,7 +435,7 @@ test('a local server problem is a warning when there is a remote address, and a 
 })
 
 test('a remote server on an older protocol is skipped with the redeploy message; the local address is served', async () => {
-  const h = harness({ local: LOCAL, protocol: (relay) => (relay === LOCAL.relay ? PROTOCOL : PROTOCOL - 1) })
+  const h = harness({ local: LOCAL, protocol: (url) => (url === LOCAL.url ? PROTOCOL : PROTOCOL - 1) })
   expect(await main(up(), h.io)).toBe(0)
   expect(h.err()).toContain('The remote address is not served: https://server.test runs an older volo server; restart it with this version.')
   expect(h.out()).toContain('remote: https://server.test/a/rev-air/KEY')
@@ -444,7 +444,7 @@ test('a remote server on an older protocol is skipped with the redeploy message;
 })
 
 test('a local server on an older protocol is left to its own workers to stop; the remote address is served', async () => {
-  const h = harness({ local: LOCAL, protocol: (relay) => (relay === LOCAL.relay ? PROTOCOL - 1 : PROTOCOL) })
+  const h = harness({ local: LOCAL, protocol: (url) => (url === LOCAL.url ? PROTOCOL - 1 : PROTOCOL) })
   expect(await main(up(), h.io)).toBe(0)
   expect(h.err()).toContain('The local address is not served: http://localhost:8787 runs an older volo server, kept running ' +
     'by workers of an older volo; stop them, then run "volo up" again.')
@@ -595,15 +595,15 @@ test('up links the agent in each server\'s chat and opens it with a one-time sig
   h.io.isTTY = true
   h.io.openUrl = (url) => opened.push(url)
   expect(await main(up(), h.io)).toBe(0)
-  expect(opened).toEqual([`${LOCAL.relay}/signin/CODE#rev-air`])
-  expect(h.both()).toContain(`this agent's own page:\n  local:  ${LOCAL.relay}/a/rev-air/KEY\n  remote: https://server.test/a/rev-air/KEY\n` +
-    `this agent in the chat:\n  local:  ${LOCAL.relay}/#rev-air\n  remote: https://server.test/#rev-air\n`)
+  expect(opened).toEqual([`${LOCAL.url}/signin/CODE#rev-air`])
+  expect(h.both()).toContain(`this agent's own page:\n  local:  ${LOCAL.url}/a/rev-air/KEY\n  remote: https://server.test/a/rev-air/KEY\n` +
+    `this agent in the chat:\n  local:  ${LOCAL.url}/#rev-air\n  remote: https://server.test/#rev-air\n`)
 
   const again = harness({ local: LOCAL, regUrl: null })
   again.io.isTTY = true
   again.io.openUrl = (url) => opened.push(url)
   expect(await main(up(), again.io)).toBe(0)
-  expect(again.both()).toContain(`this agent in the chat:\n  local:  ${LOCAL.relay}/#rev-air\n  remote: https://server.test/#rev-air\n`)
+  expect(again.both()).toContain(`this agent in the chat:\n  local:  ${LOCAL.url}/#rev-air\n  remote: https://server.test/#rev-air\n`)
   expect(opened).toHaveLength(1)
 })
 

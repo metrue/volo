@@ -84,7 +84,7 @@ async function olderServerStopped(io: Io): Promise<boolean> {
   for (const end = Date.now() + 60_000; ; await sleep(1000)) {
     const local = await localServer(io, false)
     if ('problem' in local) return true
-    const version = await newClient(io, local.relay).status(local.ownerToken, AbortSignal.timeout(5000)).then((s) => s.version, () => undefined)
+    const version = await newClient(io, local.url).status(local.ownerToken, AbortSignal.timeout(5000)).then((s) => s.version, () => undefined)
     if (version === VERSION) return true
     if (Date.now() >= end) return false
   }
@@ -106,18 +106,18 @@ function processes(pids: number[]): Map<number, { started: number; command: stri
 async function checkLocalServer(io: Io): Promise<Line> {
   const local = await localServer(io, false)
   if (!('problem' in local)) {
-    return checkServer(io, `the local server (${local.relay})`, local.relay, local.ownerToken,
+    return checkServer(io, `the local server (${local.url})`, local.url, local.ownerToken,
       'It stops about 30 s after its last worker; one started with "volo serve" stops with Ctrl-C where it runs.')
   }
   return local.problem === NOT_RUNNING ? note('the local server is off; it runs while an agent runs here')
     : problem(`local server: ${local.problem}`)
 }
 
-async function checkServer(io: Io, name: string, relay: string, owner: string, older: string): Promise<Line> {
+async function checkServer(io: Io, name: string, url: string, owner: string, older: string): Promise<Line> {
   let version: string | undefined
-  try { version = (await newClient(io, relay).status(owner, AbortSignal.timeout(10_000))).version } catch (e) {
+  try { version = (await newClient(io, url).status(owner, AbortSignal.timeout(10_000))).version } catch (e) {
     return !(e instanceof ServerError) ? problem(`${name} does not answer: ${(e as Error).message}`)
-      : e.status === 401 ? problem(`${name} rejects the login saved here`, `Run "${loginCommand(relay, io.env)}" again.`)
+      : e.status === 401 ? problem(`${name} rejects the login saved here`, `Run "${loginCommand(url, io.env)}" again.`)
       : e.status === 503 ? problem(`${name} is over its Cloudflare free-tier limit until 00:00 UTC`, 'Its agents are unreachable until then.')
       : problem(`${name} answers ${e.message}`)
   }

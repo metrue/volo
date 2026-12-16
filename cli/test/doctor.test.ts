@@ -11,7 +11,7 @@ import { writeAgent } from '../src/state/agents.js'
 import { writeConfig } from '../src/state/login.js'
 import { VERSION } from '../src/version.js'
 
-const REMOTE = 'https://server.test', LOCAL = { relay: 'http://localhost:8787', ownerToken: 'LOCAL-OWNER' }
+const REMOTE = 'https://server.test', LOCAL = { url: 'http://localhost:8787', ownerToken: 'LOCAL-OWNER' }
 let home: string, bin: string
 const children: ChildProcess[] = []
 beforeEach(() => {
@@ -52,9 +52,9 @@ async function run(argv: string[], o: { local?: Server; remote?: Server; restart
     stdout: (s) => { out += s }, stderr: (s) => { out += s }, isTTY: false, env: { PATH: bin },
     localServer: async () => (o.local ? LOCAL : { problem: NOT_RUNNING }),
     restart: o.restart,
-    makeClient: (relay) => ({
+    makeClient: (url) => ({
       async status() {
-        const r = (relay === LOCAL.relay ? o.local : o.remote)!
+        const r = (url === LOCAL.url ? o.local : o.remote)!
         if (r.error) throw r.error
         return { version: r.version }
       },
@@ -69,7 +69,7 @@ test('a healthy machine passes every check', async () => {
   writeAgent({ id: 'a-m', address: 'a@m', harness: 'claude', started: false, cwd: home, links: {} })
   harness('claude')
   const { code, out } = await run([], { local: { version: VERSION }, remote: { version: VERSION } })
-  expect(out).toBe(`✓ volo ${VERSION}, the latest release\n✓ the local server (${LOCAL.relay}) runs ${VERSION}\n` +
+  expect(out).toBe(`✓ volo ${VERSION}, the latest release\n✓ the local server (${LOCAL.url}) runs ${VERSION}\n` +
     `✓ ${REMOTE} runs ${VERSION}\n✓ a@m (claude)\n`)
   expect(code).toBe(0)
 })
@@ -100,7 +100,7 @@ test('an older local server and the older workers keeping it running are named, 
   const { code, out } = await run([], { local: { version: undefined } })
   expect(out).toMatch(new RegExp(`✗ workers of an older volo run here, and keep their own local server running:\\n    pid ${pid} \\(an older volo\\): \\S+ \\S+/volo up`))
   expect(out).toContain('  Run "volo doctor --fix" to start them again with this version; an agent in a turn is left to finish first.\n')
-  expect(out).toContain(`✗ the local server (${LOCAL.relay}) runs an older volo\n  It stops about 30 s after its last worker`)
+  expect(out).toContain(`✗ the local server (${LOCAL.url}) runs an older volo\n  It stops about 30 s after its last worker`)
   expect(code).toBe(1)
 })
 
@@ -122,7 +122,7 @@ test('--fix starts the older workers again, and the checks after it see what tha
     relay.version = VERSION
     return { done: `started again with volo ${VERSION}, in the background: api` }
   } })
-  expect(fixed.out).toContain(`✓ started again with volo ${VERSION}, in the background: api\n✓ the local server (${LOCAL.relay}) runs ${VERSION}\n`)
+  expect(fixed.out).toContain(`✓ started again with volo ${VERSION}, in the background: api\n✓ the local server (${LOCAL.url}) runs ${VERSION}\n`)
   expect(fixed.code).toBe(0)
   const refused = await run(['--fix'], { local: relay, restart: async () => ({ problem: 'workers of an older volo are in a turn, so none was restarted (pids 7)', fix: 'Run "volo doctor --fix" again when they are done.' }) })
   expect(refused.out).toContain('✗ workers of an older volo are in a turn, so none was restarted (pids 7)\n  Run "volo doctor --fix" again when they are done.\n')
