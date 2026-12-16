@@ -1,0 +1,28 @@
+name: App
+# The app's tests and builds, for a change that can reach the app: the app itself, or the server and protocol it talks to.
+on:
+  pull_request:
+    paths:
+      - app/**
+      - server/**
+      - protocol/**
+      - scripts/standin.mjs
+      - .github/workflows/app.yml
+jobs:
+  app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w cli
+      # The app's tests, with the ones that talk to this build's server.
+      - run: node Tests/live.mjs
+        working-directory: app
+      - run: xcodebuild -project Volo.xcodeproj -scheme Volo -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+        working-directory: app
+      - run: xcodebuild -project Volo.xcodeproj -scheme Volo -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: app
