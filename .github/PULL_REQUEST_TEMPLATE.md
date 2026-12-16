@@ -2,6 +2,6 @@
 
 ## Checked
 
-<!-- What you ran, on what, with what result. The lines of journeys.md your change can reach: which you ran, and which you did not. -->
+<!-- What you ran, on what, with what result. What your change can reach and you did not run. -->
 
 ## Not checked

@@ -13,7 +13,7 @@ Every request carries `Authorization: Bearer <token>`:
   then, and then 200 `{ token, login }`. `POST /auth/logout` ends that credential and closes its sockets.
 - **Your own server:** the owner token.
 
-The token is the owner's: it also registers, rotates and removes agents (`/agents`). What it and every other credential reach is in `credentials.md`.
+The token is the owner's: it also registers, rotates and removes agents (`/agents`). What it and every other credential reach is in [Security model](../docs/security.md#security-model).
 
 ## Answers
 

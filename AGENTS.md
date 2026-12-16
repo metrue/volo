@@ -26,7 +26,7 @@ The app's tests are `swift test` in `app/`. `npm run test:live -w cli` runs real
 
 - Every change is a pull request, as small as it can be, with its tests.
 - Docs move with the code. `README.zh-CN.md` and `docs/zh-CN/` translate the English files in full, and the root `npm test` fails when a pair drifts. The README stays a short front page; anything longer goes in `docs/`.
-- A change to what users can do updates [journeys.md](journeys.md). A change to a credential updates [credentials.md](credentials.md).
+- A change to a credential updates "Security model" in `docs/security.md`.
 - What is stored or sent keeps the server's old name, `relay`: `~/.volo/relay/`, the `relay` field in the config and in agent files, `VOLO_RELAY_PORT`, the Worker name `volo-relay`. Renaming one needs a migration.
 - The CLI does not use a server whose `PROTOCOL` (`protocol/version.ts`) differs from its own. Limits live in `protocol/limits.ts`.
 - Credentials are random, stored only as hashes and compared in constant time. An agent's URL is never written to disk.
