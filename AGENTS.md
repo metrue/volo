@@ -32,7 +32,7 @@ The CLI's modules: `cli/src/cli.ts` reads argv and runs one module of `commands/
 - Limits live in `protocol/limits.ts` (text 32 KiB, 50 queued, 30 sends/min, 7-day retention, 60 s max wait, 60 s online window, progress 16 KiB per message, 5 files of 10 MB a message, 500 characters a line, 50 lines per frame, 20 messages in the page feed). They are defaults; tests override `MAX_WAIT_S` via a Worker env var (see `server/vitest.config.ts`).
 - Every server response carries `X-Volo-Version`: the CLI version that bundled it (`--define VOLO_VERSION` in `cli/scripts/bundle-server.mjs`), `dev` when run from source. A server without it is from before 0.5.
 - No `console.log` in `server/src`; the one log line is `logError` in `server/src/http/respond.ts` (an error's name and message, never request data). What an extension's `record` is given is kinds and counts, never text, folder paths or error messages. Comments only for a non-obvious why.
-- Never commit a registry to `.npmrc`; every change goes through a PR.
+- Never commit a registry to `.npmrc`; every change goes through a PR. `CONTRIBUTING.md` tells an outside contributor the same commands and rules, shorter: a change to how volo is built or checked updates it too.
 
 ## Commands
 
