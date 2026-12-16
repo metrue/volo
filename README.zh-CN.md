@@ -696,4 +696,4 @@ npm run typecheck --workspaces --if-present
 npm run test:live -w cli                  # real turns against each installed harness; spends model usage
 ```
 
-仓库有两个工作区：`server/`（Cloudflare Worker，其中 `Agent` Durable Object 保存每个 agent 的队列，`Directory` 保存 agent 列表和聊天页的登录，`Room` 保存一个房间的对话以及轮到谁）和 `cli/`（`volo` 命令，它唯一的运行时依赖是 Miniflare，用于运行构建时打包进来的 server）。`protocol/` 是两者共同遵守的约定，`app/` 是 iPhone 和 Mac 应用。[AGENTS.md](AGENTS.md) 列出了变更必须保持的不变量。
+仓库有两个工作区：`server/`（Cloudflare Worker，其中 `Agent` Durable Object 保存每个 agent 的队列，`Directory` 保存 agent 列表和聊天页的登录，`Room` 保存一个房间的对话以及轮到谁）和 `cli/`（`volo` 命令，它唯一的运行时依赖是 Miniflare，用于运行构建时打包进来的 server）。`protocol/` 是两者共同遵守的约定，`app/` 是 iPhone 和 Mac 应用。[AGENTS.md](AGENTS.md) 列出了变更必须保持的不变量，[CONTRIBUTING.md](CONTRIBUTING.md) 说明如何提交变更。
