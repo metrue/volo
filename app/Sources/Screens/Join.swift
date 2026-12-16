@@ -2,7 +2,7 @@ import Chat
 import SwiftUI
 import Wire
 
-/// Adding a relay: volo cloud with GitHub, or your own with its owner token.
+/// Adding a server: volo cloud with GitHub, or your own with its owner token.
 struct Join: View {
     let home: Home
     @Environment(\.dismiss) private var dismiss
@@ -79,10 +79,10 @@ struct Join: View {
 
     private func add() async throws {
         let typed = address.trimmingCharacters(in: .whitespaces)
-        guard let relay = URL(string: typed.contains("://") ? typed : "https://\(typed)"), relay.host() != nil else {
+        guard let server = URL(string: typed.contains("://") ? typed : "https://\(typed)"), server.host() != nil else {
             throw Refusal(error: String(localized: "That is not an address"), status: 0)
         }
-        try await home.join(relay, token: token.trimmingCharacters(in: .whitespaces))
+        try await home.join(server, token: token.trimmingCharacters(in: .whitespaces))
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

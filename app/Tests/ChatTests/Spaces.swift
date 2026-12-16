@@ -3,13 +3,13 @@ import Foundation
 import Testing
 import Wire
 
-private let relay = URL(string: "https://relay.test")!
+private let server = URL(string: "https://server.test")!
 private let api = Agent(id: "api-air", address: "api@air"), docs = Agent(id: "docs-air", address: "docs@air")
 private func at(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
 
 @MainActor
 private func opened(_ agents: Agent...) async -> (Space, FakeLink) {
-    let link = FakeLink(), space = Space(pass: Pass(relay: relay, token: "t"), link: link)
+    let link = FakeLink(), space = Space(pass: Pass(server: server, token: "t"), link: link)
     space.open()
     link.say(Roster(ids: agents.map(\.id)))
     for agent in agents { link.say(Update(rev: 1, messages: [], status: agent), from: agent.id) }
@@ -55,7 +55,7 @@ private func opened(_ agents: Agent...) async -> (Space, FakeLink) {
     await eventually("a waiting message shows") { space.glance(at: api) == .queued }
 }
 
-@MainActor @Test func anAgentThatAsksSaysSoBeforeAllElseAndTheOwnersAnswerGoesToItsRelay() async throws {
+@MainActor @Test func anAgentThatAsksSaysSoBeforeAllElseAndTheOwnersAnswerGoesToItsServer() async throws {
     let (space, link) = await opened(api)
     link.say(Update(rev: 2, messages: [Message(id: "a", text: "go", status: .running, createdAt: at(1), progress: ["→ Bash rm -rf dist"])]), from: "api-air")
     var asking = api
@@ -125,14 +125,14 @@ private func opened(_ agents: Agent...) async -> (Space, FakeLink) {
     #expect(space.agents(in: nil) == [api, docs])
 }
 
-@MainActor @Test func theSpaceSaysWhenTheRelayIsLostAndWhenItEndedIt() async {
+@MainActor @Test func theSpaceSaysWhenTheServerIsLostAndWhenItEndedIt() async {
     let (space, link) = await opened(api)
     link.lose()
     await eventually("lost") { space.state == .lost }
     link.say(Roster(ids: ["api-air"]))
     await eventually("back") { space.state == .live }
     link.end("signed out")
-    await eventually("closed with the relay's reason") { space.state == .closed("signed out") }
+    await eventually("closed with the server's reason") { space.state == .closed("signed out") }
     #expect(space.agents.isEmpty)
 }
 
@@ -143,31 +143,40 @@ private func opened(_ agents: Agent...) async -> (Space, FakeLink) {
     await eventually("the plan is spent") { !space.canSend }
 }
 
-@MainActor @Test func homeKeepsEachRelaysPassAndForgetsItOnLeaving() async throws {
+@MainActor @Test func homeKeepsEachServersPassAndForgetsItOnLeaving() async throws {
     let gate = FakeGate(), vault = FakeVault(), home = Home(gate: gate, vault: vault)
     try await home.join(with: try await home.code())
-    try await home.join(relay, token: "owner")
+    try await home.join(server, token: "owner")
     await #expect(throws: Refusal.self) { try await home.join(URL(string: "https://other.test")!, token: "wrong") }
     #expect(home.spaces.map(\.pass.login) == ["octocat", nil])
-    #expect(Set(vault.passes().map(\.relay)) == [Home.cloud, relay])
+    #expect(Set(vault.passes().map(\.server)) == [Home.cloud, server])
 
     let again = Home(gate: gate, vault: vault)
     try again.load()
-    #expect(again.spaces.map(\.id) == [Home.cloud, relay])
+    #expect(again.spaces.map(\.id) == [Home.cloud, server])
 
     try await home.leave(home.spaces[1])
     try await home.leave(home.spaces[0], everywhere: true)
     #expect(gate.log == ["everywhere"] && home.spaces.isEmpty && vault.passes().isEmpty)
 }
 
-@MainActor @Test func theDeviceIsHandedToEachRelayThatNotifiesAndTakenBackOnLeaving() async throws {
+@Test func aPassIsKeptAsItWasBeforeTheServerWasRenamed() throws {
+    let kept = Data(#"{"login":"octocat","relay":"https:\/\/server.test","token":"acct.secret"}"#.utf8)
+    let pass = Pass(server: server, token: "acct.secret", login: "octocat")
+    #expect(try JSONDecoder().decode(Pass.self, from: kept) == pass)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    #expect(try encoder.encode(pass) == kept)
+}
+
+@MainActor @Test func theDeviceIsHandedToEachServerThatNotifiesAndTakenBackOnLeaving() async throws {
     let gate = FakeGate(), home = Home(gate: gate, vault: FakeVault()), device = Device(token: "ab12", sandbox: true)
-    gate.silent = [relay]
+    gate.silent = [server]
     try await home.join(with: try await home.code())
     await home.reach(device)
-    try await home.join(relay, token: "owner")
-    let cloud = try #require(gate.made(for: Home.cloud)), own = try #require(gate.made(for: relay))
-    await eventually("the relay added later is asked too") { home.spaces.last?.notifies == false }
+    try await home.join(server, token: "owner")
+    let cloud = try #require(gate.made(for: Home.cloud)), own = try #require(gate.made(for: server))
+    await eventually("the server added later is asked too") { home.spaces.last?.notifies == false }
     #expect(home.spaces.map(\.notifies) == [true, false])
     #expect(cloud.notified == [device] && own.notified.isEmpty)
 
@@ -176,7 +185,7 @@ private func opened(_ agents: Agent...) async -> (Space, FakeLink) {
 }
 
 @MainActor @Test func sendingIsTheMomentToAskForNotifications() async throws {
-    let space = Space(pass: Pass(relay: relay, token: "t"), link: FakeLink())
+    let space = Space(pass: Pass(server: server, token: "t"), link: FakeLink())
     #expect(!space.spoke)
     try await space.send(Draft(text: "hi"), in: .agent("api-air"))
     #expect(space.spoke)

@@ -2,7 +2,7 @@ import Chat
 import SwiftUI
 import Wire
 
-/// One relay's account: the plan's use today where the relay has accounts, and the ways out.
+/// One server's account: the plan's use today where the server has accounts, and the ways out.
 struct Account: View {
     let home: Home
     let space: Space
@@ -22,7 +22,7 @@ struct Account: View {
                         LabeledContent("Resets at", value: usage.resetsAt.formatted(date: .omitted, time: .shortened))
                     }
                 } else {
-                    Section { LabeledContent("Server", value: space.pass.relay.absoluteString) }
+                    Section { LabeledContent("Server", value: space.pass.server.absoluteString) }
                 }
                 if space.notifies == false {
                     Section { Text("This server sends no notifications. volo cloud does.").foregroundStyle(.secondary) }

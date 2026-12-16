@@ -13,7 +13,7 @@ struct Form {
         part("name=\"\(name)\"", Data(value.utf8))
     }
 
-    /// The relay names and types the file from its name, whatever is claimed here.
+    /// The server names and types the file from its name, whatever is claimed here.
     mutating func add(_ file: Attachment) {
         let name = file.name.replacing(/["\r\n]/, with: "_")
         part("name=\"file\"; filename=\"\(name)\"\r\nContent-Type: application/octet-stream", file.data)

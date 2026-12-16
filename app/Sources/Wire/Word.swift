@@ -1,5 +1,5 @@
-/// A value the relay names with a word, such as a message's status. A word this build does not know is kept as it
-/// came, so a newer relay never makes an older app fail to read.
+/// A value the server names with a word, such as a message's status. A word this build does not know is kept as it
+/// came, so a newer server never makes an older app fail to read.
 public protocol Word: RawRepresentable, Codable, Hashable, Sendable where RawValue == String {
     init(rawValue: String)
 }
@@ -29,14 +29,14 @@ public struct Harness: Word {
     public static let pi = Harness(rawValue: "pi"), cursor = Harness(rawValue: "cursor")
 }
 
-/// Which of an agent's relays: the one on its machine, or the remote one.
+/// Which of an agent's servers: the one on its machine, or the remote one.
 public struct Side: Word {
     public let rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
     public static let local = Side(rawValue: "local"), remote = Side(rawValue: "remote")
 }
 
-/// Where a copied message comes from: the agent's other relay, the terminal a live agent's session runs in, or a line:
+/// Where a copied message comes from: the agent's other server, the terminal a live agent's session runs in, or a line:
 /// no turn but a mark between turns, such as where a new session began.
 public struct Origin: Word {
     public let rawValue: String

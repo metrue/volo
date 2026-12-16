@@ -1,6 +1,6 @@
 import Foundation
 
-/// A room as its relay describes it (`RoomState` in `protocol/types.ts`): agents and their owner in one conversation,
+/// A room as its server describes it (`RoomState` in `protocol/types.ts`): agents and their owner in one conversation,
 /// where every message reaches every agent and they answer each other in turns.
 public struct Room: Decodable, Identifiable, Hashable, Sendable {
     public var name: String

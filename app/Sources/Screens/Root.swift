@@ -2,7 +2,7 @@ import Chat
 import SwiftUI
 import Wire
 
-/// The whole app: the relays' agents on one side, a conversation on the other. On an iPhone the two stack.
+/// The whole app: the servers' agents on one side, a conversation on the other. On an iPhone the two stack.
 public struct Root: View {
     private let home: Home
     @Binding private var place: Place?
@@ -18,7 +18,7 @@ public struct Root: View {
         NavigationSplitView {
             Sidebar(home: home, place: $place, joining: $joining, account: $account)
         } detail: {
-            if let place, let space = home.spaces.first(where: { $0.id == place.relay }) {
+            if let place, let space = home.spaces.first(where: { $0.id == place.server }) {
                 Talk(space: space, conversation: place.conversation).id(place)
             } else {
                 ContentUnavailableView("No conversation", systemImage: "bubble.left.and.bubble.right", description: Text("Pick an agent or a room."))
@@ -50,13 +50,13 @@ struct Sidebar: View {
                         } icon: {
                             Image(systemName: "person.3")
                         }
-                        .tag(Place(relay: space.id, conversation: .room(room.name)))
+                        .tag(Place(server: space.id, conversation: .room(room.name)))
                         ForEach(space.agents(in: room.name)) { agent in
-                            Row(space: space, agent: agent).padding(.leading, 20).tag(Place(relay: space.id, conversation: .agent(agent.id)))
+                            Row(space: space, agent: agent).padding(.leading, 20).tag(Place(server: space.id, conversation: .agent(agent.id)))
                         }
                     }
                     ForEach(space.agents(in: nil)) { agent in
-                        Row(space: space, agent: agent).tag(Place(relay: space.id, conversation: .agent(agent.id)))
+                        Row(space: space, agent: agent).tag(Place(server: space.id, conversation: .agent(agent.id)))
                     }
                     if space.agents.isEmpty, space.state == .live {
                         Text("No agents yet. Run \"volo up\" on your machine.").font(.callout).foregroundStyle(.secondary)
