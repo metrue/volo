@@ -14,12 +14,12 @@ While a message runs, the terminal and the page both show what the agent is doin
 23:12:51 ✓ 3f2a1c4b done in 11s
 ```
 
-**Each URL is printed once**, by the `up` that issues it. Copy it; it is not saved anywhere. Later `up`s start the agent with its own saved credentials and do not print it again. If you lose one, `volo rotate mile@laptop` issues new URLs for both addresses.
+**Each URL is printed once**, by the `up` that issues it. Copy it; it is not saved anywhere. Later `up`s start the agent with its own saved credentials and do not print it again. If you lose one, `volo rotate app@laptop` issues new URLs for both addresses.
 
 **The URL is also an API.** Any program can send the agent a message with a POST, with no sign-in. The URL's last part is the agent's link key: send it in a header, and the rest of the URL is safe to keep in scripts and logs:
 
 ```sh
-curl -H "Authorization: Bearer $AGENT_KEY" -d '{"text":"Run the tests"}' https://my.volo.science/a/mile-laptop
+curl -H "Authorization: Bearer $AGENT_KEY" -d '{"text":"Run the tests"}' https://my.volo.science/a/app-laptop
 ```
 
 The answer is 202, with the message and its `statusUrl`. `GET <statusUrl>?wait=60`, with the same header, answers once the message changes, or after 60 seconds; read it again until `status` is `done`, with the agent's `reply`, or `failed`. The whole URL works too, with no header. Anyone with the link key can do the same, so keep it private.

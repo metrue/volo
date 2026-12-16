@@ -5,7 +5,7 @@
 The harness command is one argument. Its first word names the harness: `claude`, `codex`, `pi` or `cursor-agent` (aliases such as `claude-code` and close spellings work too). The rest are the harness's own options, passed on unchanged with every message. Quote it with `'…'` or `"…"`: inside `"…"` your shell expands `$HOME` and the like before volo sees them, inside `'…'` it does not, and volo expands nothing. volo's own options go outside the quotes, before or after it:
 
 ```sh
-volo up 'claude --model opus --permission-mode acceptEdits' --name mile -d
+volo up 'claude --model opus --permission-mode acceptEdits' --name app -d
 volo up --name build "codex -s workspace-write -c model_reasoning_effort=high"
 ```
 
@@ -65,17 +65,17 @@ volo pi -c                    # or: volo claude -c
 `-c` continues the folder's last session, so the conversation goes on where you left it; `/resume` once it is open picks an older one. The first lines volo prints say where the session is:
 
 ```
-volo: mile@laptop, in the chat at https://my.volo.science/#mile-laptop
+volo: app@laptop, in the chat at https://my.volo.science/#app-laptop
 ```
 
-The agent is `mile`, named after the folder; give it a name of your own with `--name`. If the address is `http://localhost:…`, this machine is not signed in to volo cloud and the session is in this machine's chat only: run `volo login` and start it again to reach it from your phone. `volo ls` shows it with `(terminal)` after the harness.
+The agent is `app`, named after the folder; give it a name of your own with `--name`. If the address is `http://localhost:…`, this machine is not signed in to volo cloud and the session is in this machine's chat only: run `volo login` and start it again to reach it from your phone. `volo ls` shows it with `(terminal)` after the harness.
 
 The rest of this section is the detail.
 
 `volo up` runs the harness once for each message, with no one at the terminal; `volo claude` and `volo pi` join the session you drive yourself. For Claude Code:
 
 ```sh
-volo claude --model opus                 # the agent is named after the folder: mile
+volo claude --model opus                 # the agent is named after the folder: app
 volo claude --name api --model opus      # the agent and the session are both api
 ```
 
@@ -88,7 +88,7 @@ Claude Code runs as it would without volo, in your terminal and your folder, and
 - **Rooms leave it alone.** A room refuses it: a room's turns would type into the session you are driving. To bring its work into a room, continue the session with `volo up 'claude --resume <id>'` (see [Continue a session you started elsewhere](#continue-a-session-you-started-elsewhere)).
 - **When you quit**, `volo claude` ends with Claude Code's exit code, and the chat shows the session closed. A message sent meanwhile waits, up to 7 days, for the next session of that agent.
 
-The agent is named after the folder (`mile` in `~/code/mile`). Starting `volo claude` again there reuses it, `-c` and `--resume` included; a second session open at the same time is `mile-claude`, then `mile-claude-2`. `--name` names the agent and the session alike, before or after the word `claude`, and so does `-n`. `--machine` and `--messages-only` also go on either side. An agent of `volo up` is never one of `volo claude`, nor the other way round: if `mile` is one, the session takes the next name, and `--name` for it is refused. `--turn-timeout` does not apply: a turn takes as long as it takes in your terminal.
+The agent is named after the folder (`app` in `~/code/app`). Starting `volo claude` again there reuses it, `-c` and `--resume` included; a second session open at the same time is `app-claude`, then `app-claude-2`. `--name` names the agent and the session alike, before or after the word `claude`, and so does `-n`. `--machine` and `--messages-only` also go on either side. An agent of `volo up` is never one of `volo claude`, nor the other way round: if `app` is one, the session takes the next name, and `--name` for it is refused. `--turn-timeout` does not apply: a turn takes as long as it takes in your terminal.
 
 What volo adds to `claude`:
 
@@ -111,7 +111,7 @@ alias claude='volo claude'
 For Pi:
 
 ```sh
-volo pi -c                               # continues the folder's last session, as the agent mile
+volo pi -c                               # continues the folder's last session, as the agent app
 volo pi --name api --model deepseek-v4-pro
 ```
 

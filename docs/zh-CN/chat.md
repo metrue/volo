@@ -14,12 +14,12 @@ agent 的地址是 `<name>@<machine>`。机器部分取自你的主机名（`You
 23:12:51 ✓ 3f2a1c4b done in 11s
 ```
 
-**每个 URL 只打印一次**，由签发它的那次 `up` 打印。请复制下来；它不会保存在任何地方。之后的 `up` 会用 agent 自己保存的凭据启动它，不会再次打印。如果丢失了某个 URL，`volo rotate mile@laptop` 会为两个地址签发新的 URL。
+**每个 URL 只打印一次**，由签发它的那次 `up` 打印。请复制下来；它不会保存在任何地方。之后的 `up` 会用 agent 自己保存的凭据启动它，不会再次打印。如果丢失了某个 URL，`volo rotate app@laptop` 会为两个地址签发新的 URL。
 
 **URL 也是一个 API。** 任何程序都可以用 POST 给 agent 发消息，无需登录。URL 的最后一段是 agent 的 link key：把它放在请求头里，URL 的其余部分就可以放心地写进脚本和日志：
 
 ```sh
-curl -H "Authorization: Bearer $AGENT_KEY" -d '{"text":"Run the tests"}' https://my.volo.science/a/mile-laptop
+curl -H "Authorization: Bearer $AGENT_KEY" -d '{"text":"Run the tests"}' https://my.volo.science/a/app-laptop
 ```
 
 返回 202，带有这条消息及其 `statusUrl`。带上同样的请求头 `GET <statusUrl>?wait=60`，它在消息有变化时返回，最多等 60 秒；反复读取，直到 `status` 为 `done`（带有 agent 的 `reply`）或 `failed`。完整的 URL 不带请求头也能用。任何持有该 link key 的人都能这样做，所以请勿公开它。

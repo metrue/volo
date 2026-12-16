@@ -53,7 +53,7 @@ volo login --host https://agents.example.com
 
 ```sh
 curl -H "Authorization: Bearer $VOLO_OWNER_TOKEN" http://127.0.0.1:8787/agents
-curl -H "Authorization: Bearer $VOLO_OWNER_TOKEN" -d '{"text":"Run the tests"}' http://127.0.0.1:8787/agents/mile-laptop/messages
+curl -H "Authorization: Bearer $VOLO_OWNER_TOKEN" -d '{"text":"Run the tests"}' http://127.0.0.1:8787/agents/app-laptop/messages
 ```
 
 第一条返回每个 agent 的 `id`、`address` 以及是否 `online`，所以程序能分清 agent 是离线还是正忙。第二条返回 202，带上消息和它的 `statusUrl`，用同样的请求头读取，方式与 agent 自己的 URL 相同（参见 [agent 及其页面](chat.md#agents-and-their-pages)）。
@@ -76,19 +76,19 @@ volo login --host http://volo.internal:8787 --http
 在任意已登录的机器上，`volo up` 会在每个 agent 的本地地址之外给它一个远程地址：
 
 ```sh
-volo up claude --name mile --cwd ~/code/mile                        # on your laptop
+volo up claude --name app --cwd ~/code/app                        # on your laptop
 volo up 'codex -s workspace-write' --name build --cwd ~/srv/app     # on a machine at home
 ```
 
 ```
-agent:  mile@laptop   (claude)
-cwd:    /Users/you/code/mile
+agent:  app@laptop   (claude)
+cwd:    /Users/you/code/app
 this agent's own page:
-  local:  http://localhost:8787/a/mile-laptop/…
-  remote: https://my.volo.science/a/mile-laptop/…
+  local:  http://localhost:8787/a/app-laptop/…
+  remote: https://my.volo.science/a/app-laptop/…
 this agent in the chat:
-  local:  http://localhost:8787/#mile-laptop
-  remote: https://my.volo.science/#mile-laptop
+  local:  http://localhost:8787/#app-laptop
+  remote: https://my.volo.science/#app-laptop
 ```
 
 已在本地运行过的 agent 会在下次 `up` 时获得远程地址；其本地 URL 保持不变，且只打印新的 URL。
