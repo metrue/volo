@@ -48,15 +48,13 @@ Or let your agent set it up. Paste this into Claude Code, Codex, Pi or Cursor CL
 
 ## Docs
 
-| | |
-|---|---|
-| [Getting started](docs/start.md) | The two addresses, requirements, installing, your first agents |
-| [Remote addresses](docs/remote.md) | volo cloud, your own server, agents on several machines |
-| [The chat](docs/chat.md) | Agent pages, one chat for all agents, the app, rooms |
-| [Commands](docs/commands.md) | Every command and what it does |
-| [The harness command](docs/harness.md) | Harness options, sessions, joining your own session, permissions, sandboxing |
-| [Security and limits](docs/security.md) | What each credential reaches, and the limits |
-| [Architecture](docs/architecture.md) | How the CLI, the server and the harness fit together |
+- [Getting started](docs/start.md): the two addresses, requirements, installing, your first agents
+- [Remote addresses](docs/remote.md): volo cloud, your own server, agents on several machines
+- [The chat](docs/chat.md): agent pages, one chat for all agents, the app, rooms
+- [Commands](docs/commands.md): every command and what it does
+- [The harness command](docs/harness.md): harness options, sessions, joining your own session, permissions, sandboxing
+- [Security and limits](docs/security.md): what each credential reaches, and the limits
+- [Architecture](docs/architecture.md): how the CLI, the server and the harness fit together
 
 All of it on one page: [volo.science/docs](https://volo.science/docs/).
 

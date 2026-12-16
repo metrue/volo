@@ -48,15 +48,13 @@ volo claude                        # the session you are working in becomes an a
 
 ## 文档
 
-| | |
-|---|---|
-| [开始使用](docs/zh-CN/start.md) | 两个地址、环境要求、安装、你的第一批 agent |
-| [远程地址](docs/zh-CN/remote.md) | volo cloud、你自己的 server、多台机器上的 agent |
-| [聊天页](docs/zh-CN/chat.md) | agent 页面、所有 agent 共用的聊天页、app、房间 |
-| [命令](docs/zh-CN/commands.md) | 每条命令及其作用 |
-| [harness 命令](docs/zh-CN/harness.md) | harness 选项、session、接入你自己的 session、权限、沙箱 |
-| [安全与限制](docs/zh-CN/security.md) | 每种凭证能访问什么，以及各项限制 |
-| [架构](docs/zh-CN/architecture.md) | CLI、server 和 harness 如何配合 |
+- [开始使用](docs/zh-CN/start.md)：两个地址、环境要求、安装、你的第一批 agent
+- [远程地址](docs/zh-CN/remote.md)：volo cloud、你自己的 server、多台机器上的 agent
+- [聊天页](docs/zh-CN/chat.md)：agent 页面、所有 agent 共用的聊天页、app、房间
+- [命令](docs/zh-CN/commands.md)：每条命令及其作用
+- [harness 命令](docs/zh-CN/harness.md)：harness 选项、session、接入你自己的 session、权限、沙箱
+- [安全与限制](docs/zh-CN/security.md)：每种凭证能访问什么，以及各项限制
+- [架构](docs/zh-CN/architecture.md)：CLI、server 和 harness 如何配合
 
 全部内容在同一页：[volo.science/zh/docs](https://volo.science/zh/docs/)。
 
