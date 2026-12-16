@@ -4,7 +4,7 @@
   "license": "MIT",
   "workspaces": ["server", "cli"],
   "scripts": {
-    "test": "node scripts/check-readme-translation.mjs"
+    "test": "node scripts/check-translation.mjs"
   },
   "devDependencies": {
     "marked": "^18.4.0"

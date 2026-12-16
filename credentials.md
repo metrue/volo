@@ -1,6 +1,6 @@
 # Credentials
 
-What each credential on a server reaches, and how it is issued, kept and ended. README.md's "Security model" tells users the same; this file is the whole of it, for anyone changing `server/`. The Workers' own secrets (GitHub, Creem, Apple, Cloudflare) are in `operations.md`.
+What each credential on a server reaches, and how it is issued, kept and ended. `docs/security.md` ("Security model") tells users the same; this file is the whole of it, for anyone changing `server/`. The Workers' own secrets (GitHub, Creem, Apple, Cloudflare) are in `operations.md`.
 
 ## By reach
 
