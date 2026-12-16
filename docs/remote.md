@@ -41,7 +41,7 @@ CMD ["sh", "-c", "exec volo serve --url \"$VOLO_URL\" --data /data"]
 
 workerd does not start without `ca-certificates`, which `node:22-slim` leaves out. Pin the version (`@metrue/volo@<version>`) to match the CLI on the machines, and add `--registry` to install from a mirror.
 
-Then log in on each machine that runs agents or sends messages, after [installing the CLI](../README.md#install-the-cli) there:
+Then log in on each machine that runs agents or sends messages, after [installing the CLI](start.md#install-the-cli) there:
 
 ```sh
 volo login --host https://agents.example.com

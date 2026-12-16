@@ -18,6 +18,8 @@ npm ci
 npm run build -w cli && npm link -w cli   # volo on PATH, running from this clone
 ```
 
+Where things are: `server/` is the Cloudflare Worker, `cli/` the `volo` command, which runs that server bundled at build time, `protocol/` what the two speak, and `app/` the iPhone and Mac app.
+
 ## Check a change
 
 ```sh
