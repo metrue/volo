@@ -1,0 +1,5 @@
+{
+  "error": "This account can send 200 messages a day; more can be sent after 00:00 UTC.",
+  "limit": "messagesPerDay",
+  "resetsAt": 1767225600000
+}

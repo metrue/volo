@@ -1,0 +1,87 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test --workspaces --include-workspace-root --if-present
+      - run: npm run typecheck --workspaces --if-present
+      - run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version -w cli
+      - run: mkdir -p dist && npm pack -w cli --pack-destination dist
+      - run: node cli/scripts/release-assets.mjs "dist/metrue-volo-${GITHUB_REF_NAME#v}.tgz" dist/site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist
+          compression-level: 0
+  verify:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - run: npm run smoke -w cli -- "$PWD/dist/metrue-volo-${GITHUB_REF_NAME#v}.tgz"
+      - run: npm run install-test -w cli -- "$PWD/dist/site"
+  # Nothing waits for this one: GitHub's macOS runners can stay unavailable for hours (v0.2.1 never got one).
+  verify-macos:
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - run: npm run smoke -w cli -- "$PWD/dist/metrue-volo-${GITHUB_REF_NAME#v}.tgz"
+      - run: npm run install-test -w cli -- "$PWD/dist/site"
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      # npm 11.5.1 or later publishes through the trusted publisher set on npmjs.com for this workflow (OIDC), with no token.
+      - run: npm install --global npm@11
+      - run: npm publish "./dist/metrue-volo-${GITHUB_REF_NAME#v}.tgz" --tag "${{ contains(github.ref_name, '-') && 'next' || 'latest' }}"
+  # What npm users get, once it is out: the version installed from npm is driven by the smoke test.
+  released:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node cli/scripts/release-test.mjs "${GITHUB_REF_NAME#v}"

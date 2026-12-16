@@ -1,0 +1,36 @@
+name: CI
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test --workspaces --include-workspace-root --if-present
+      - run: npm run typecheck --workspaces --if-present
+      - run: mkdir -p dist && npm pack -w cli --pack-destination dist
+      - run: npm run chat-test -w cli
+      - run: node cli/scripts/release-assets.mjs dist/metrue-volo-*.tgz dist/site current
+      - run: npm run smoke -w cli -- "$PWD"/dist/metrue-volo-*.tgz
+      - run: npm run install-test -w cli -- "$PWD/dist/site"
+  app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w cli
+      # The app's tests, with the ones that talk to this build's server.
+      - run: node Tests/live.mjs
+        working-directory: app
+      - run: xcodebuild -project Volo.xcodeproj -scheme Volo -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+        working-directory: app
+      - run: xcodebuild -project Volo.xcodeproj -scheme Volo -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: app

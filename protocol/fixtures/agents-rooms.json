@@ -1,0 +1,11 @@
+{
+  "type": "agents",
+  "ids": [
+    "fixture-box",
+    "mate-box"
+  ],
+  "rooms": [
+    "web"
+  ],
+  "usage": null
+}

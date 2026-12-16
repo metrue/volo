@@ -1,0 +1,20 @@
+{
+  "name": "volo-relay",
+  // The chat page inlines functions with toString(); esbuild's keep_names would wrap them in __name() calls.
+  "keep_names": false,
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "AGENT", "class_name": "AgentDO" },
+      { "name": "DIRECTORY", "class_name": "DirectoryDO" },
+      { "name": "ROOM", "class_name": "RoomDO" }
+    ]
+  },
+  // No v2 here: it made a class that only volo cloud has, and a tag is never used twice.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AgentDO", "DirectoryDO"] },
+    { "tag": "v3", "new_sqlite_classes": ["RoomDO"] }
+  ],
+  "observability": { "enabled": false }
+}

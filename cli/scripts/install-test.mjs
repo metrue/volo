@@ -1,0 +1,73 @@
+// Serves release-assets.mjs output (built for this platform) as volo.science does, a file for each key, installs it with
+// `curl .../install.sh | sh`, smoke-tests the install, checks that a bad checksum installs nothing, and updates twice.
+// Usage: node scripts/install-test.mjs <assets dir>
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const fail = (message) => { throw new Error(`install test: ${message}`) }
+// Asynchronous: the downloads are served from this process, which a blocked event loop would stop.
+const run = (command, args, options) => new Promise((done) => {
+  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], ...options })
+  let output = ''
+  child.stdout.on('data', (d) => { output += d })
+  child.stderr.on('data', (d) => { output += d })
+  child.on('exit', (status) => done({ status, output }))
+})
+
+if (!process.argv[2]) fail('usage: install-test.mjs <assets dir>')
+const assets = resolve(process.argv[2]), cli = fileURLToPath(new URL('..', import.meta.url))
+const version = readFileSync(join(assets, 'releases', 'latest'), 'utf8').trim()
+const platform = `${process.platform}-${process.arch}`, download = `volo-${platform}.tar.gz`
+const files = new Map()
+const server = createServer((req, res) => {
+  const file = req.method === 'GET' ? files.get(new URL(req.url, 'http://localhost').pathname.slice(1)) : undefined
+  file === undefined ? res.writeHead(404).end('Not found\n') : res.end(file)
+})
+await new Promise((listening) => server.listen(0, '127.0.0.1', listening))
+const scratch = mkdtempSync(join(tmpdir(), 'volo-install-'))
+try {
+  const url = `http://127.0.0.1:${server.address().port}`
+  for (const f of readdirSync(assets, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())) {
+    files.set(relative(assets, join(f.parentPath, f.name)), readFileSync(join(f.parentPath, f.name)))
+  }
+  const release = join(assets, 'releases', `v${version}`), tarball = readFileSync(join(release, download))
+  for (const next of ['99.0.0', '99.0.1']) {
+    files.set(`releases/v${next}/${download}`, tarball)
+    files.set(`releases/v${next}/SHA256SUMS`, readFileSync(join(release, 'SHA256SUMS')))
+  }
+  files.set(`releases/v0.0.0-bad/${download}`, 'not the release')
+  files.set('releases/v0.0.0-bad/SHA256SUMS', `${'0'.repeat(64)}  ${download}\n`)
+
+  const home = join(scratch, 'home'), dir = join(home, '.local', 'share', 'volo'), bin = join(home, '.local', 'bin', 'volo')
+  const env = { ...process.env, HOME: home, VOLO_DOWNLOAD_URL: url }
+  delete env.XDG_DATA_HOME
+  const install = (extra = {}) => run('sh', ['-c', 'curl -fsSL "$VOLO_DOWNLOAD_URL/install.sh" | sh'], { env: { ...env, ...extra } })
+  const current = () => readlinkSync(join(dir, 'current'))
+  const installed = () => readdirSync(join(dir, 'versions')).sort().join()
+
+  const first = await install()
+  if (first.status !== 0 || !existsSync(bin)) fail(`install.sh failed:\n${first.output}`)
+  if (current() !== `versions/${version}`) fail(`current is ${current()}`)
+  const smoke = await run('node', [join(cli, 'scripts', 'smoke-test.mjs'), '--volo', bin])
+  if (smoke.status !== 0) fail(`the installed volo failed the smoke test:\n${smoke.output}`)
+
+  const bad = await install({ VOLO_VERSION: '0.0.0-bad' })
+  if (bad.status === 0 || !bad.output.includes('does not match its checksum')) fail(`a bad checksum installed:\n${bad.output}`)
+  if (current() !== `versions/${version}` || installed() !== version) fail('a bad checksum changed the install')
+
+  for (const next of ['99.0.0', '99.0.1']) {
+    files.set('releases/latest', next)
+    const update = await run(bin, ['update'], { env })
+    if (update.status !== 0) fail(`volo update to ${next} failed:\n${update.output}`)
+  }
+  if (current() !== 'versions/99.0.1' || installed() !== '99.0.0,99.0.1') fail(`after updates: ${current()}, ${installed()}`)
+  console.log(`install test passed: volo ${version} for ${platform}, a bad checksum refused, updated twice`)
+} finally {
+  server.close()
+  server.closeAllConnections()
+  rmSync(scratch, { recursive: true, force: true })
+}

@@ -1,0 +1,5 @@
+{
+  "name": "volo-relay",
+  "compatibilityDate": "2026-08-01",
+  "durableObjects": { "COUNTER": { "className": "Counter", "useSQLite": true } }
+}

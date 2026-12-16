@@ -1,0 +1,10 @@
+node_modules
+dist/
+.wrangler/
+.superpowers/
+.dev.vars
+.build/
+app/build/
+app/fastlane/report.xml
+app/fastlane/README.md
+app/Gemfile.lock

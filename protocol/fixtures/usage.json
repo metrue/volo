@@ -1,0 +1,13 @@
+{
+  "login": "octocat",
+  "plan": "free",
+  "limits": {
+    "messagesPerDay": 200,
+    "fileBytesPerDay": 524288000,
+    "terminalTurnsPerDay": 200
+  },
+  "messagesToday": 1,
+  "fileBytesToday": 0,
+  "terminalTurnsToday": 0,
+  "resetsAt": 1767225600000
+}

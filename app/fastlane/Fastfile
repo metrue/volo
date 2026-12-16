@@ -1,0 +1,61 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+
+APP = "science.volo.Volo"
+PROJECT = "Volo.xcodeproj"
+SCHEME = "Volo"
+
+# The App Store Connect API key's file, from the workflow's secrets or a file on this machine.
+def connect_key_file
+  id = ENV.fetch("APP_STORE_CONNECT_API_KEY_ID")
+  path = ENV["APP_STORE_CONNECT_API_KEY_PATH"]
+  if (content = ENV["APP_STORE_CONNECT_API_KEY_CONTENT"])
+    path = File.join(Dir.tmpdir, "AuthKey_#{id}.p8")
+    File.write(path, content, perm: 0o600)
+  end
+  UI.user_error!("Set APP_STORE_CONNECT_API_KEY_CONTENT or APP_STORE_CONNECT_API_KEY_PATH") unless path
+  File.expand_path(path)
+end
+
+# The team's development certificates, by id.
+def development_certificates
+  Spaceship::ConnectAPI::Certificate.all(filter: { certificateType: "DEVELOPMENT" }).to_h { |cert| [cert.id, cert] }
+end
+
+# Archives one platform and puts it on TestFlight for the owner's own testers. The build number follows what App
+# Store Connect already has, since Apple refuses a repeated one and CI commits nothing back.
+def testflight_build(platform:, destination:, sdk:)
+  id, issuer, file = ENV.fetch("APP_STORE_CONNECT_API_KEY_ID"), ENV.fetch("APP_STORE_CONNECT_API_ISSUER_ID"), connect_key_file
+  key = app_store_connect_api_key(key_id: id, issuer_id: issuer, key_filepath: file)
+  build = latest_testflight_build_number(api_key: key, app_identifier: APP, platform: platform, initial_build_number: 0) + 1
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(key_id: id, issuer_id: issuer, filepath: file)
+  before = development_certificates
+  # Xcode makes the certificate and profile through the key, so CI holds neither; it has no account of its own.
+  # gym hands the key to the export by itself, and xcodebuild refuses it twice.
+  signing = "-allowProvisioningUpdates -authenticationKeyPath #{file} -authenticationKeyID #{id} -authenticationKeyIssuerID #{issuer}"
+  # The target is for both platforms, and gym takes it for an iPhone build unless the sdk says otherwise.
+  built = gym(
+    project: PROJECT, scheme: SCHEME, configuration: "Release", clean: true, sdk: sdk,
+    destination: destination, export_method: "app-store-connect", output_directory: "build", output_name: "Volo",
+    xcargs: "#{signing} CURRENT_PROJECT_VERSION=#{build}"
+  )
+  options = { api_key: key, app_identifier: APP, app_platform: platform, distribute_external: false,
+              changelog: ENV.fetch("CHANGELOG", "").strip.then { |notes| notes.empty? ? "Fixes and improvements" : notes } }
+  pilot(**options, **(platform == "osx" ? { pkg: built } : { ipa: built }))
+  UI.success "Build #{build} is on TestFlight"
+ensure
+  # The archive made a development certificate whose key dies with this machine. Apple keeps only so many, so the
+  # ones this run added are revoked here, and no other.
+  development_certificates.except(*before.keys).each_value(&:delete!) if before
+end
+
+desc "iPhone and iPad: archive and upload to TestFlight"
+lane :ios_beta do
+  testflight_build(platform: "ios", destination: "generic/platform=iOS", sdk: "iphoneos")
+end
+
+desc "Mac: archive and upload to TestFlight"
+lane :mac_beta do
+  testflight_build(platform: "osx", destination: "generic/platform=macOS", sdk: "macosx")
+end

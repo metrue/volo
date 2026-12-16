@@ -1,0 +1,193 @@
+import { spawn } from 'node:child_process'
+import { accessSync, constants, statSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util'
+import { notFound, ServerClient, ServerError } from '../servers/client.js'
+import { ensureLocalServer, liveWorkers, startBackgroundServer } from '../servers/local.js'
+import { listAgents, readAgent } from '../state/agents.js'
+import { isCloud, serverName, remoteLogin, writeConfig } from '../state/login.js'
+import type { processes } from '../worker/turn.js'
+import type { serve } from '../worker/worker.js'
+import { agentIdentity } from '../protocol/identity.js'
+import { MAX_FILE_MB, MAX_FILES, ROOM_TURNS } from '../protocol/limits.js'
+import type { LinkName } from '../protocol/types.js'
+import type { restart } from './restart.js'
+
+export type Io = {
+  stdout: (s: string) => void
+  stderr: (s: string) => void
+  isTTY: boolean
+  onReady?: (id: string) => void
+  promptSecret?: (question: string) => Promise<string>
+  env: NodeJS.ProcessEnv
+  hostname?: () => string
+  makeClient?: (relay: string) => ServerClient
+  serve?: typeof serve
+  processes?: typeof processes
+  serverBundle?: string
+  serverStop?: AbortSignal
+  openUrl?: (url: string) => void
+  sleep?: (ms: number) => Promise<void>
+  localServer?: (o: { start: boolean }) => Promise<{ relay: string; ownerToken: string } | { problem: string }>
+  restart?: typeof restart
+}
+export type Command = (argv: string[], io: Io) => Promise<number>
+
+export const USAGE = `usage: volo <command>
+
+  up <harness command> [--name <name>] [--machine <m>] [--cwd <dir>] [--turn-timeout <minutes>] [--new] [--no-open]
+     [--watch]
+     start an agent here in the background, named like volo-swift-falcon (reused on the next run here). The harness
+     command is claude, codex, pi or cursor-agent, with its own options in quotes: volo up 'claude --model opus'.
+     --watch keeps it in this terminal, showing its steps, until Ctrl-C
+  down [<name@machine>] [--all]  take this folder's agents offline, or the one named, or all on this machine; they
+     keep their names, pages and conversations for the next up
+  [--name <name>] [--machine <m>] [--messages-only] claude|pi [<its options>]
+     run Claude Code or Pi here as usual, as an agent: messages from the chat come in while it is idle, and turns typed
+     in it are copied to the chat (--messages-only keeps them here)
+  login [--host <server-url>]  sign in to volo cloud with GitHub, or log in to your own server with its owner token
+  logout                  log out, and end this login on the server
+  ls [<name@machine>] [-l|--long] [--json]  list your agents; -l, or an address, shows each one's details
+  send <name@machine> [<text>] [--file <path>]... [--no-wait] [--json]  up to ${MAX_FILES} files, ${MAX_FILE_MB} MB each
+  rotate <name@machine>
+  rm <name@machine>       take the agent offline and delete it, with its messages, on every server
+  room [--json]           list your rooms: agents and you, the captain, in one conversation on one mission
+  room add <room> <agent>...  move agents into a room, made if it is new; an agent is in one room at a time
+  room rm <room> [<agent>...]  take agents out, or with none named remove the room
+  room pause|resume <room>     hold the room, or let it go on
+  room turns <room> <n|none>   how many turns the agents may take after a message of yours (${ROOM_TURNS})
+  send <room> <text> [--no-wait] [--json]  write to a room as its captain, and print what the agents answer
+  chat                    print one-time links that sign a browser in to the chat
+  serve [--port <port>]   run the local server in the foreground (up starts it on its own)
+  serve --url <https url> --data <folder> [--port <port>]  run a server for the machines on your network: they log
+     in to it with "volo login --host <https url>" and its owner token, kept in the folder; with --http on both,
+     the address may be plain http, for a private network you trust
+  doctor [--fix] [--json]  check this CLI, both servers and the agents here; --fix clears stale worker records
+  update                  install the latest version
+  --version
+`
+
+export class Refusal extends Error {}
+export class UsageError extends Error {}
+
+export function portOption(value: string | number): number {
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new UsageError('--port must be a port number')
+  return port
+}
+
+export const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
+// A server on another machine is reached over https, so its tokens never cross the network in plain text, unless the
+// user says with --http that the network is theirs to trust.
+export function refuseHttp(protocol: string, hostname: string, http = false): void {
+  if (protocol !== 'https:' && !(protocol === 'http:' && (http || LOOPBACK.includes(hostname)))) {
+    throw new Refusal('The server URL must use https (plain http only for localhost, 127.0.0.1 or [::1], ' +
+      'or with --http on a private network you trust).')
+  }
+}
+
+export function agentId(address: string | undefined): string {
+  const [name, machine, ...extra] = (address ?? '').split('@')
+  const identity = name && machine && !extra.length ? agentIdentity(name, machine) : undefined
+  if (!identity || 'error' in identity) throw new UsageError('address must look like name@machine')
+  return identity.id
+}
+
+export function guarded(command: Command): Command {
+  return async (argv, io) => {
+    try { return await command(argv, io) } catch (e) {
+      const usage = e instanceof UsageError
+      io.stderr(usage ? `${(e as Error).message}\n${USAGE}` : `${(e as Error).message}\n`)
+      return usage ? 2 : 1
+    }
+  }
+}
+
+export function onPath(binary: string, PATH: string | undefined): boolean {
+  return (PATH ?? '').split(delimiter).filter(Boolean).some((dir) => {
+    try {
+      const file = join(dir, binary)
+      accessSync(file, constants.X_OK)
+      return statSync(file).isFile()
+    } catch { return false }
+  })
+}
+
+export const downloads = (io: Io) => io.env.VOLO_DOWNLOAD_URL ?? 'https://volo.science'
+
+export function parseOptions<O extends ParseArgsOptionsConfig, P extends boolean = false>(args: string[], options: O, allowPositionals?: P) {
+  try { return parseArgs({ args, options, allowPositionals, strict: true }) } catch (e) { throw new UsageError((e as Error).message) }
+}
+
+// The local server is the one bundled with the CLI that started it: workers of an older volo keep theirs running.
+// volo cloud is redeployed by each release, minutes after the CLI is published.
+export const olderServer = ({ name, relay }: { name: LinkName; relay: string }, env: NodeJS.ProcessEnv) => name === 'local'
+  ? `${relay} runs an older volo server, kept running by workers of an older volo; stop them, then run "volo up" again.`
+  : isCloud(relay, env) ? `${serverName(relay, env)} runs an older volo; it is updated with each release, so try again in a few minutes.`
+    : `${relay} runs an older volo server; restart it with this version.`
+
+export const newClient = (io: Io, relay: string) => (io.makeClient ?? ((r) => new ServerClient(r)))(relay)
+
+export const localServer = (io: Io, start: boolean) => (io.localServer ?? ((o) =>
+  ensureLocalServer({ env: io.env, start: o.start ? (port) => startBackgroundServer(io.env, port) : undefined })))({ start })
+
+export type OwnedServer = { name: LinkName; relay: string; owner: string; client: ServerClient }
+
+// The owner's servers on this machine: the local server and the remote login. The local server runs only while an agent
+// here does, so it is started only for an agent of this machine with a local address, which it keeps; it stops again
+// on its own.
+export async function servers(io: Io, id?: string): Promise<OwnedServer[]> {
+  const found: OwnedServer[] = []
+  const local = await localServer(io, Boolean(id && readAgent(id)?.links.local))
+  if (!('problem' in local)) found.push({ name: 'local', relay: local.relay, owner: local.ownerToken, client: newClient(io, local.relay) })
+  else if (liveWorkers()) io.stderr('The local server does not answer; run "volo doctor".\n')
+  const remote = remoteLogin(io.env)
+  if (remote) found.push({ name: 'remote', relay: remote.relay, owner: remote.ownerToken, client: newClient(io, remote.relay) })
+  if (!found.length) {
+    throw new Refusal('No agent runs here, and this machine is not logged in. Start one with "volo up", or log in with "volo login".')
+  }
+  return found
+}
+
+export const printUrl = (io: Io, name: LinkName, url: string) => io.stdout(`${`${name}:`.padEnd(8)}${url}\n`)
+
+// An agent's conversation in its server's chat.
+export const chatLink = (relay: string, id: string) => `${relay}/#${id}`
+// What --json prints on stdout: one JSON document, without its undefined fields. Errors stay text on stderr.
+export const printJson = (io: Io, value: unknown) => io.stdout(`${JSON.stringify(value, null, 2)}\n`)
+
+// Runs on every server as soon as it answers: one that does not know the worker is skipped, and one that does not answer
+// is named. Returns the servers that did not answer; fails when every server that answered did not know the worker.
+export async function onEvery<T>(io: Io, run: (r: OwnedServer) => Promise<T>, each: (r: OwnedServer, v: T) => void,
+  id?: string): Promise<LinkName[]> {
+  const unanswered: LinkName[] = []
+  let served = 0, missing: unknown
+  for (const r of await servers(io, id)) {
+    try { each(r, await run(r)); served++ } catch (e) {
+      if (e instanceof ServerError) { if (!notFound(e)) throw e; missing = e; continue }
+      io.stderr(`The ${r.name} server (${r.relay}) did not answer: ${(e as Error).message}\n`)
+      unanswered.push(r.name)
+    }
+  }
+  if (!served && !unanswered.length) throw missing
+  return unanswered
+}
+
+// Agents that run here started before this login: they gain its address when restarted.
+export async function saveLogin(io: Io, relay: string, ownerToken: string, who?: string): Promise<void> {
+  writeConfig({ relay, ownerToken })
+  const name = serverName(relay, io.env)
+  io.stdout(`Logged in to ${name}${who ? ` as ${who}` : ''}\n`)
+  const elsewhere = listAgents().filter((a) => a.links.remote?.relay !== relay)
+  if (!elsewhere.length) return
+  const local = (await servers(io)).find((r) => r.name === 'local')
+  const listed = local ? await local.client.list(local.owner).catch(() => []) : []
+  const running = new Set(listed.filter((a) => a.online).map((a) => a.id))
+  const restart = elsewhere.filter((a) => running.has(a.id)).map((a) => a.address).sort()
+  if (restart.length) io.stdout(`Restart ${restart.join(', ')} to give ${restart.length > 1 ? 'them' : 'it'} an address on ${name} too.\n`)
+}
+
+export function openUrl(io: Io, url: string): void {
+  if (io.openUrl) return io.openUrl(url)
+  spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { stdio: 'ignore', detached: true }).on('error', () => {}).unref()
+}

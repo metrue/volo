@@ -1,0 +1,52 @@
+{
+  "type": "feed",
+  "rev": 7,
+  "messages": [
+    {
+      "id": "id",
+      "text": "read this",
+      "status": "done",
+      "createdAt": 1767225600000,
+      "finishedAt": 1767225600000,
+      "reply": "Done.",
+      "exitCode": 0,
+      "progress": [
+        "→ Read notes.md",
+        "thinking"
+      ],
+      "progressCount": 2,
+      "files": [
+        {
+          "name": "notes.md",
+          "type": "text/markdown",
+          "size": 7
+        }
+      ]
+    },
+    {
+      "id": "id",
+      "text": "second",
+      "status": "failed",
+      "createdAt": 1767225600000,
+      "finishedAt": 1767225600000,
+      "reply": "",
+      "exitCode": 1,
+      "error": "exit 1"
+    }
+  ],
+  "status": {
+    "id": "fixture-box",
+    "address": "fixture@box",
+    "harness": "claude",
+    "online": true,
+    "lastSeen": 1767225600000,
+    "queued": 0,
+    "cwd": "/code/api",
+    "links": [
+      "local",
+      "remote"
+    ],
+    "startedAt": 1767225600000,
+    "model": "opus"
+  }
+}
