@@ -85,3 +85,13 @@ jobs:
         with:
           node-version: 22
       - run: node cli/scripts/release-test.mjs "${GITHUB_REF_NAME#v}"
+  # The release's page on GitHub: the pull requests merged since the last one.
+  notes:
+    needs: released
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
