@@ -15,7 +15,7 @@ const SAID = 'What was said before this request, oldest first:'
 test('the dispatcher is asked about the agents online beside itself; the one it names takes the request, with the brief under its answer', async () => {
   const { server, sent } = fakeServer(roster, { 'dispatch-hub': () => ({ reply: 'Thinking…\n{"agent":"ios-air","why":"it is the iOS app"}\n```\nUse km.\nAdd a test.\n```' }) })
   expect(await pick(server, 'dispatch-hub', roster, (ask) => `${ask}The trip list crashes on iOS`))
-    .toEqual({ agent: roster[1], why: 'it is the iOS app', brief: '```\nUse km.\nAdd a test.\n```' })
+    .toEqual({ agent: roster[1], brief: '```\nUse km.\nAdd a test.\n```' })
   expect(sent.map((s) => s.id)).toEqual(['dispatch-hub'])
   const asked = sent[0].text
   expect(asked).toContain('The trip list crashes on iOS')
@@ -29,7 +29,7 @@ test('the dispatcher is asked about the agents online beside itself; the one it 
 test('the first answer in the reply counts, and an agent it does not list, or none, is no pick', async () => {
   const said = (reply: string) => pick(fakeServer(roster, { 'dispatch-hub': () => ({ reply }) }).server, 'dispatch-hub', roster, (ask) => `${ask}x`)
   expect(await said('I pick {"agent":"web-my-box","why":"blog"}\nbrief {"agent":"ios-air"}')).toMatchObject({ agent: roster[2], brief: 'brief {"agent":"ios-air"}' })
-  expect(await said('{"agent":"ios-air"}')).toEqual({ agent: roster[1], why: '', brief: '' })
+  expect(await said('{"agent":"ios-air"}')).toEqual({ agent: roster[1], brief: '' })
   expect(await said('{"agent":null,"why":"nothing here builds Android."}\nno one')).toEqual({ agent: null, why: 'nothing here builds Android' })
   expect(await said('{"agent":"old-box"}')).toEqual({ agent: null, why: 'the dispatcher named no agent online' })
   expect((await said('I would pick the iOS one.')).agent).toBeNull()
@@ -38,14 +38,13 @@ test('the first answer in the reply counts, and an agent it does not list, or no
 test('no one is picked, and why is said, when no agent is online or the dispatcher is offline or fails', async () => {
   const asks = async (all: AgentStatus[], replies: Parameters<typeof fakeServer>[1] = {}) => {
     const { server, sent } = fakeServer(all, replies)
-    const { agent: picked, why } = await pick(server, 'dispatch-hub', all, (ask) => `${ask}x`)
-    return { picked, why, asked: sent.length }
+    return { ...await pick(server, 'dispatch-hub', all, (ask) => `${ask}x`), asked: sent.length }
   }
-  expect(await asks([agent('dispatch-hub', true), agent('old-box', false)])).toEqual({ picked: null, why: 'no agent is online', asked: 0 })
-  expect(await asks([agent('dispatch-hub', false), roster[1]])).toEqual({ picked: null, why: 'the dispatcher dispatch@hub is not online', asked: 0 })
+  expect(await asks([agent('dispatch-hub', true), agent('old-box', false)])).toEqual({ agent: null, why: 'no agent is online', asked: 0 })
+  expect(await asks([agent('dispatch-hub', false), roster[1]])).toEqual({ agent: null, why: 'the dispatcher dispatch@hub is not online', asked: 0 })
   expect(await asks([roster[1]])).toMatchObject({ why: 'the dispatcher dispatch-hub is not online' })
   expect(await asks(roster, { 'dispatch-hub': () => ({ status: 'failed', error: 'turn timed out' }) }))
-    .toEqual({ picked: null, why: 'the dispatcher dispatch@hub failed: turn timed out', asked: 1 })
+    .toEqual({ agent: null, why: 'the dispatcher dispatch@hub failed: turn timed out', asked: 1 })
 })
 
 function desk(agents = roster, replies: Parameters<typeof fakeServer>[1] = routing, waited?: (s: number) => void) {
@@ -57,13 +56,13 @@ function desk(agents = roster, replies: Parameters<typeof fakeServer>[1] = routi
   return { take, server, sent, said, shown, logged }
 }
 
-test('a request goes to the dispatcher, then to the agent it picks with its brief: the desk shows who has it and why, then says the reply under its address', async () => {
+test('a request goes to the dispatcher, then to the agent it picks with its brief: the desk shows who has it, then says the reply under its address', async () => {
   const h = desk()
   await h.take('The trip list crashes')
   expect(h.sent[0]).toMatchObject({ id: 'dispatch-hub', waitS: 0 })
   expect(h.sent[0].text.endsWith('\n\nThe request:\nThe trip list crashes')).toBe(true)
   expect(h.sent[1]).toEqual({ id: 'ios-air', text: `${BRIEF}\nFix the crash in the trip list.\n\nThe request:\nThe trip list crashes`, waitS: 0 })
-  expect(h.shown).toEqual(['Finding the agent for this…', '**ios@air** is on it: it is the iOS app'])
+  expect(h.shown).toEqual(['is finding the agent for this…', 'has ios@air on it'])
   expect(h.said).toEqual(['**ios@air**:\n\nios did it'])
 })
 
@@ -75,10 +74,9 @@ test('while they wait the asker is shown for how long the dispatcher has looked 
       'ios-air': (_, read) => read < 2 ? { status: 'queued' } : read < 9 ? { status: 'running' } : { reply: 'ios did it' } },
     (s) => { waits.push(s); vi.advanceTimersByTime(s * 1000) })
     await h.take('The trip list crashes')
-    expect(h.shown).toEqual(['Finding the agent for this…', 'Finding the agent for this… 10s', 'Finding the agent for this… 20s',
-      '**ios@air** is on it: it is the iOS app',
-      ...['10s', '20s'].map((t) => `**ios@air** is on it: it is the iOS app\nWaiting in its inbox for ${t}`),
-      ...['10s', '20s', '30s', '40s', '50s', '1m', '2m'].map((t) => `**ios@air** is on it: it is the iOS app\nWorking for ${t}`)])
+    expect(h.shown).toEqual(['is finding the agent for this…', 'is finding the agent for this… 10s', 'is finding the agent for this… 20s',
+      'has ios@air on it', ...['10s', '20s'].map((t) => `has ios@air on it, in its inbox for ${t}`),
+      ...['10s', '20s', '30s', '40s', '50s', '1m', '2m'].map((t) => `has ios@air working on it for ${t}`)])
     expect(waits).toEqual([...Array(10).fill(10), 60])
   } finally {
     vi.useRealTimers()
@@ -108,7 +106,7 @@ test('a request that starts with an address goes there without the dispatcher, w
   const h = desk()
   await h.take('Web@My-Box: fix the RSS feed', { from: 'dan', before: async () => [{ from: 'alice', text: 'the feed is stale' }] })
   expect(h.sent).toEqual([{ id: 'web-my-box', text: `${SAID}\nalice: the feed is stale\n\nThe request, from dan:\nfix the RSS feed`, waitS: 0 }])
-  expect(h.shown).toEqual(['**web@my-box** is on it.'])
+  expect(h.shown).toEqual(['has web@my-box on it'])
   expect(h.said).toEqual(['**web@my-box**:\n\nweb did it'])
   await h.take('web@my-box, again')
   expect(h.sent.at(-1)).toMatchObject({ id: 'web-my-box', text: 'again' })
@@ -118,7 +116,7 @@ test('an agent named while offline is shown to be, and takes the request when it
   const h = desk(roster, { 'old-box': (_, read) => read < 2 ? { status: 'queued' } : read < 3 ? { status: 'running' } : { reply: 'awake now' } })
   await h.take('old@box: wake up')
   expect(h.sent).toEqual([{ id: 'old-box', text: 'wake up', waitS: 0 }])
-  expect(h.shown).toEqual([...Array(3).fill('**old@box** is offline; it takes this when it is back.'), '**old@box** is on it.'])
+  expect(h.shown).toEqual([...Array(3).fill('waits for old@box, which is offline'), 'has old@box working on it'])
   expect(h.said).toEqual(['**old@box**:\n\nawake now'])
 })
 
@@ -152,7 +150,7 @@ test('what was overheard goes to the dispatcher, whatever it starts with, and no
   expect(h.sent[0].text.endsWith(`\n\n${SAID}\nalice: the trip list crashes\n\nThe request, from bob:\nand the map too`)).toBe(true)
   expect(h.sent[1].text.startsWith(BRIEF)).toBe(true)
   expect(waits).toEqual([60, 60])
-  expect(h.shown).toEqual(['**ios@air** is on it: it is the iOS app'])
+  expect(h.shown).toEqual(['has ios@air on it'])
   expect(h.said).toEqual(['**ios@air**:\n\nios did it'])
   await h.take('The trip list crashes')
   expect(h.sent.at(-2)?.text).not.toContain('Nobody addressed')
@@ -191,8 +189,8 @@ test('a request is still taken when its conversation cannot be read, and answere
   expect(unread.said).toEqual(['**ios@air**:\n\nios did it'])
 
   const unshown = desk()
-  await unshown.take('crash', { show: async () => { throw new Error('Slack chat.update: ratelimited') } })
-  expect(unshown.logged).toEqual(Array(2).fill('What a request shows was not shown: Slack chat.update: ratelimited'))
+  await unshown.take('crash', { show: async () => { throw new Error('Slack assistant.threads.setStatus: ratelimited') } })
+  expect(unshown.logged).toEqual(Array(2).fill('What a request shows was not shown: Slack assistant.threads.setStatus: ratelimited'))
   expect(unshown.said).toEqual(['**ios@air**:\n\nios did it'])
 
   const failed = desk(roster, { ...routing, 'ios-air': () => ({ status: 'failed', error: 'turn timed out' }) })

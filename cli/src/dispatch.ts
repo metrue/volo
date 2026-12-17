@@ -8,11 +8,11 @@ import { settled } from './servers/client.js'
 import type { OwnedServer } from './commands/command.js'
 
 // A request as its way in hands it over. say takes what the asker should read, in markdown, and show what they see
-// while they wait for it: one line or two, each replacing the last. before gives the conversation the request came
-// from, oldest first: a Slack thread, say. overheard says nobody addressed it to the agents: it may be no request at
-// all.
+// while they wait for it: a line of plain text that goes on from the name of whoever shows it, each replacing the
+// last, and shown again at least every minute. before gives the conversation the request came from, oldest first: a
+// Slack thread, say. overheard says nobody addressed it to the agents: it may be no request at all.
 export type Said = { from: string; text: string }
-type Tell = (markdown: string) => Promise<void>
+type Tell = (text: string) => Promise<void>
 // Told what a read of a turn the asker waits on found, it shows them, and says how many seconds the next read may wait.
 type Follow = (m: Message) => Promise<number>
 export type Request = { text: string; say: Tell; show: Tell; from?: string; before?: () => Promise<Said[]>; overheard?: boolean }
@@ -33,8 +33,8 @@ const BRIEF = 'The dispatcher\'s brief of what was said before this request:', S
 // Where requests come in for the agents of one server, whatever brought them: Slack is one way in. A request that
 // starts with an agent's address goes there. Any other goes to the dispatcher first, and then to the agent the
 // dispatcher picks, with the dispatcher's brief. Both are sent the conversation the request came from: a brief is one
-// reading of it, and the agent acts on what was said. While they wait, the asker is shown who has it, why and for how
-// long; then they are told the reply, under the agent's address. A later request is dispatched the same way: its
+// reading of it, and the agent acts on what was said. While they wait, the asker is shown who has it and for how long;
+// then they are told the reply, under the agent's address. A later request is dispatched the same way: its
 // conversation shows who answered the earlier ones. What was only overheard is the dispatcher's to judge, whatever it
 // starts with: until an agent has it, nothing is said or shown.
 export class Desk {
@@ -42,7 +42,7 @@ export class Desk {
 
   async take(r: Request): Promise<void> {
     // The reply matters more than what is shown before it.
-    const show: Tell = (markdown) => r.show(markdown).catch((err: unknown) => this.log(`What a request shows was not shown: ${(err as Error).message}`))
+    const show: Tell = (status) => r.show(status).catch((err: unknown) => this.log(`What a request shows was not shown: ${(err as Error).message}`))
     let say: Tell = r.overheard ? async () => {} : r.say
     try {
       if (!r.text.trim()) return await say('Tell me what to do, and I find the agent for it. Start with an address, like `app@laptop`, to choose it yourself.')
@@ -51,14 +51,14 @@ export class Desk {
       const named = r.overheard ? undefined : addressed(r.text), known = named && all.find((a) => a.id === named.id)
       if (named && !known) return await say(`No agent is called ${named.address} on ${name}.${this.online(all)}`)
       const said = await this.before(r)
-      const picked: Picked = known ? { agent: known, why: '' }
+      const picked: Picked = known ? { agent: known }
         : await pick(this.server, this.dispatcher, all, (ask) => message(ask + (r.overheard ? OVERHEARD : ''), r.text, r.from, said), r.overheard ? undefined : finding(show))
       if (!picked.agent && r.overheard) return this.log(`What was overheard was left alone: ${picked.why}`)
       if (!picked.agent) return await say(`No agent takes this: ${picked.why}.${this.online(all)}`)
       say = r.say
-      const { agent, why, brief } = picked
+      const { agent, brief } = picked
       const sent = await client.send(owner, agent.id, message('', named?.text ?? r.text, r.from, said, brief), 0)
-      const done = await settled(client, owner, agent.id, sent, working(agent, why, show))
+      const done = await settled(client, owner, agent.id, sent, working(agent, show))
       await say(done.status === 'failed' ? `**${agent.address}** failed: ${done.error ?? 'failed'}`
         : `**${agent.address}**:\n\n${done.reply || '(no reply)'}`)
     } catch (err) {
@@ -95,28 +95,28 @@ function finding(show: Tell): Follow {
   const asked = Date.now()
   return async () => {
     const ms = Date.now() - asked
-    await show(`Finding the agent for this…${lasting(' ', ms)}`)
+    await show(`is finding the agent for this…${lasting(' ', ms)}`)
     return pace(ms)
   }
 }
 
-// What the asker is shown while agent has their request: that it is on it and why, and for how long it has worked, or
-// waited in its inbox. A message says when it was sent and not when its turn began, so that is counted from when it
-// was last seen waiting. An agent that was offline is said to be until it takes the request.
-function working(agent: AgentStatus, why: string, show: Tell): Follow {
-  const on = `**${agent.address}** is on it${why ? `: ${why}` : '.'}`, sent = Date.now()
+// What the asker is shown while agent has their request: that it has it, and for how long it has worked, or waited in
+// its inbox. A message says when it was sent and not when its turn began, so that is counted from when it was last
+// seen waiting. An agent that was offline is said to be until it takes the request.
+function working(agent: AgentStatus, show: Tell): Follow {
+  const sent = Date.now()
   let queued = sent
   return async (m) => {
     const now = Date.now(), waits = m.status === 'queued'
     if (waits) queued = now
     const ms = now - (waits ? sent : queued)
-    await show(waits && !agent.online ? `**${agent.address}** is offline; it takes this when it is back.`
-      : on + lasting(waits ? '\nWaiting in its inbox for ' : '\nWorking for ', ms))
+    await show(!waits ? `has ${agent.address} working on it${lasting(' for ', ms)}`
+      : agent.online ? `has ${agent.address} on it${lasting(', in its inbox for ', ms)}` : `waits for ${agent.address}, which is offline`)
     return pace(ms)
   }
 }
 
-type Picked = { agent: AgentStatus | null; why: string; brief?: string }
+type Picked = { agent: AgentStatus; brief?: string } | { agent: null; why: string }
 
 // The dispatcher is an agent like any other: it is asked which of the agents online should take the request and what
 // that agent needs to know, and its answer stays in its conversation. When it picks no one, or cannot be asked, why
@@ -133,9 +133,9 @@ export async function pick(server: OwnedServer, dispatcher: string, all: AgentSt
     request(`${ASK}\n\nAgents:\n${JSON.stringify(agents)}\n\n`), 0), follow)
   if (asked.status === 'failed') return { agent: null, why: `the dispatcher ${name} failed: ${asked.error ?? 'failed'}` }
   const answer = answered(asked.reply ?? '')
-  const agent = roster.find((a) => a.id === answer?.agent) ?? null
+  const agent = roster.find((a) => a.id === answer?.agent)
   const why = typeof answer?.why === 'string' ? answer.why.trim().replace(/[.!]+$/, '') : ''
-  return agent ? { agent, why, brief: answer?.brief } : { agent, why: why || 'the dispatcher named no agent online' }
+  return agent ? { agent, brief: answer?.brief } : { agent: null, why: why || 'the dispatcher named no agent online' }
 }
 
 // The dispatcher's answer: the first line that holds {"agent": …}, and the brief under it.

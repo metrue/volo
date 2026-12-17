@@ -13,8 +13,8 @@ const THREAD = 999
 
 // Slack's way in to the desk: a mention of the bot in a channel, or a direct message to it, is a request. A message
 // without a mention, in a thread the bot has posted in, is overheard: the desk finds out whether it is one. What the
-// desk says about it is posted in its thread, and what the desk shows meanwhile is one message there, gone once the
-// desk is done with the request.
+// desk says about it is posted in its thread, and what the desk shows meanwhile is the bot's status there, cleared
+// once the desk is done with the request.
 export const requests = (desk: Desk, slack: Slack, threads: Threads) => async (e: SlackEvent): Promise<void> => {
   if (!WRITTEN.includes(e.subtype) || e.bot_id || !e.user || e.user === slack.botUser) return
   const asked = e.type === 'app_mention' || (e.type === 'message' && e.channel_type === 'im')
