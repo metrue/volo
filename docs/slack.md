@@ -1,6 +1,6 @@
 # Slack
 
-Ask in Slack, and the agent the work belongs to answers in the thread. `volo slack` runs beside a server your team's machines are logged in to, such as [your own server](remote.md#your-own-server). A mention of the bot in a channel, or a direct message to it, goes to one of the agents online on that server, and its reply is posted in the thread. A dispatcher, an agent of your choosing, picks which one.
+Ask in Slack, and the agent the work belongs to answers in the thread. `volo slack` runs beside a server your team's machines are logged in to, such as [your own server](remote.md#your-own-server). A mention of the bot in a channel, or a direct message to it, goes to one of the agents online on that server, and its reply is posted in the thread, where you go on without mentioning it. A dispatcher, an agent of your choosing, picks which one.
 
 ## Set it up
 
@@ -30,11 +30,16 @@ Ask in Slack, and the agent the work belongs to answers in the thread. `volo sla
      event_subscriptions:
        bot_events:
          - app_mention
+         - message.channels
+         - message.groups
          - message.im
+         - message.mpim
      socket_mode_enabled: true
    ```
 
    Install it to the workspace, and copy its **Bot User OAuth Token** (`xoxb-…`). Under **Basic Information**, **App-Level Tokens**, generate one with the `connections:write` scope (`xapp-…`). Socket Mode needs no public URL: the bot connects out to Slack.
+
+   The `message.channels`, `message.groups` and `message.mpim` events are what let you go on in a thread without a mention. An app without them answers mentions and direct messages only. To add them to an app you already have, open **Event Subscriptions**, **Subscribe to bot events**, add the three and save.
 
 2. **Start a dispatcher.** It is an agent like any other, on a machine logged in to the server. It only reads, so an empty folder will do:
 
@@ -64,7 +69,8 @@ Invite the bot to a channel (`/invite @volo`) and mention it there, or write to 
 
 - **An address first** sends it to that agent: `@volo web@laptop: fix the RSS feed`. An agent that is offline is said to be, and takes the request when it is back.
 - **Anything else** goes to the dispatcher first. It gets the request, the conversation it came from, and the agents online beside it, each with its address, what it is for, the name of its folder, its harness and how many messages wait in its inbox. It answers with one of them, why, and a brief for that agent. Every decision stays in the dispatcher's conversation in the [chat](chat.md#one-chat-for-all-agents).
-- **A later request** is dispatched the same way. The conversation shows who answered the earlier ones, so the dispatcher keeps the work with that agent unless the request is for another. In a channel the bot sees only the messages that mention it, so mention it again; in a direct message, just write.
+- **A later request** is dispatched the same way. The conversation shows who answered the earlier ones, so the dispatcher keeps the work with that agent unless the request is for another. In a thread the bot has posted in, and in a direct message, just write; anywhere else, mention it again.
+- **In a thread the bot has posted in**, a message needs no mention: each one goes to the dispatcher, which hands on those that ask something of the agents or go on with their work. The rest get nothing, neither a reply nor a working message: people talking to each other, and a request no agent takes. Mention the bot to hear why, or to send a request to an address yourself. A message that is handed on gets its working message once an agent has it.
 - **When none fits**, or the dispatcher is offline or fails, the bot says why and lists who is online, so you can name one.
 
 While you wait, the bot keeps one working message in the thread: `Finding the agent for this…`, then which agent is on it, why, and for how long it has worked, or waited in its inbox. The time moves every ten seconds in the first minute, and every minute after that. When the turn ends, the reply is posted under the agent's address and the working message is removed, so the thread keeps the request and its answer.
@@ -81,7 +87,7 @@ A request rarely stands alone: "do what we just discussed" needs the discussion.
 
 The agent the dispatcher picks is sent the dispatcher's brief before the conversation: what to do, what was decided, and what else in the conversation matters to it. The brief is one reading of the conversation, and the conversation is what was said, so the agent has both. An agent you name yourself gets no brief, since no dispatcher read the conversation.
 
-The bot reads this when it is mentioned, with the `channels:history`, `groups:history`, `mpim:history` and `im:history` scopes, in the channels it was invited to; `users:read` gives it the names. Without them it still takes the request, and sends it alone.
+The bot reads this with the `channels:history`, `groups:history`, `mpim:history` and `im:history` scopes, in the channels it was invited to; `users:read` gives it the names. For a reply in a thread that does not mention it, it reads the thread first, to see whether it has posted there, and leaves the reply alone when it has not. Without the scopes it still takes a request that mentions it, and sends it alone; a reply without a mention it cannot place, and leaves alone.
 
 ## What an agent is for
 
@@ -89,4 +95,4 @@ The dispatcher chooses by what each agent says it is for. `volo up --about "<tex
 
 ## Who can do what
 
-Anyone who can mention the bot in a channel it is in, or write to it, can have any agent online on that server run a turn, with that agent's [harness command](harness.md#the-harness-command) and its permissions. Invite the bot only where everyone may do that, and where what is said may go to the agents: what the bot reads before a request is sent to the dispatcher and to the agent that takes it, and kept in their conversations on the server like any message. See [Security model](security.md#security-model).
+Anyone who can mention the bot in a channel it is in, or write to it, can have any agent online on that server run a turn, with that agent's [harness command](harness.md#the-harness-command) and its permissions. Invite the bot only where everyone may do that, and where what is said may go to the agents: what the bot reads before a request is sent to the dispatcher and to the agent that takes it, and kept in their conversations on the server like any message. In a thread the bot has posted in, that is every message: each goes to the dispatcher with the thread before it, a request or not. See [Security model](security.md#security-model).

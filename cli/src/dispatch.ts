@@ -9,12 +9,13 @@ import type { OwnedServer } from './commands/command.js'
 
 // A request as its way in hands it over. say takes what the asker should read, in markdown, and show what they see
 // while they wait for it: one line or two, each replacing the last. before gives the conversation the request came
-// from, oldest first: a Slack thread, say.
+// from, oldest first: a Slack thread, say. overheard says nobody addressed it to the agents: it may be no request at
+// all.
 export type Said = { from: string; text: string }
 type Tell = (markdown: string) => Promise<void>
 // Told what a read of a turn the asker waits on found, it shows them, and says how many seconds the next read may wait.
 type Follow = (m: Message) => Promise<number>
-export type Request = { text: string; say: Tell; show: Tell; from?: string; before?: () => Promise<Said[]> }
+export type Request = { text: string; say: Tell; show: Tell; from?: string; before?: () => Promise<Said[]>; overheard?: boolean }
 
 const ASK = 'You are the dispatcher: you read a request and the conversation it came from, and hand it to the one agent ' +
   'below whose work it is, going by what each is for and the folder it works in. Answer with one line of JSON, ' +
@@ -23,6 +24,9 @@ const ASK = 'You are the dispatcher: you read a request and the conversation it 
   'The agent reads your brief, then the conversation and the request. When the conversation shows an agent already at ' +
   'work on this, keep it with that agent unless the request is for another, and brief it on what is new. Do not do ' +
   'the request yourself.'
+const OVERHEARD = 'Nobody addressed this request to the agents: they overheard it. Hand it over only when it asks ' +
+  'something of them or goes on with their work. When it is people talking to each other, thanks or a remark, answer ' +
+  '{"agent":null,"why":"<why it is not for them>"}: nothing is then said back.\n\n'
 const BRIEF = 'The dispatcher\'s brief of what was said before this request:', SAID = 'What was said before this request, oldest first:',
   LEFT_OUT = '(earlier messages left out)'
 
@@ -31,24 +35,27 @@ const BRIEF = 'The dispatcher\'s brief of what was said before this request:', S
 // dispatcher picks, with the dispatcher's brief. Both are sent the conversation the request came from: a brief is one
 // reading of it, and the agent acts on what was said. While they wait, the asker is shown who has it, why and for how
 // long; then they are told the reply, under the agent's address. A later request is dispatched the same way: its
-// conversation shows who answered the earlier ones.
+// conversation shows who answered the earlier ones. What was only overheard is the dispatcher's to judge, whatever it
+// starts with: until an agent has it, nothing is said or shown.
 export class Desk {
   constructor(private server: OwnedServer, private dispatcher: string, private log: (line: string) => void) {}
 
   async take(r: Request): Promise<void> {
-    const { say } = r
     // The reply matters more than what is shown before it.
     const show: Tell = (markdown) => r.show(markdown).catch((err: unknown) => this.log(`What a request shows was not shown: ${(err as Error).message}`))
+    let say: Tell = r.overheard ? async () => {} : r.say
     try {
       if (!r.text.trim()) return await say('Tell me what to do, and I find the agent for it. Start with an address, like `app@laptop`, to choose it yourself.')
       const { client, owner, name } = this.server
       const all = await client.list(owner)
-      const named = addressed(r.text), known = named && all.find((a) => a.id === named.id)
+      const named = r.overheard ? undefined : addressed(r.text), known = named && all.find((a) => a.id === named.id)
       if (named && !known) return await say(`No agent is called ${named.address} on ${name}.${this.online(all)}`)
       const said = await this.before(r)
       const picked: Picked = known ? { agent: known, why: '' }
-        : await pick(this.server, this.dispatcher, all, (ask) => message(ask, r.text, r.from, said), finding(show))
+        : await pick(this.server, this.dispatcher, all, (ask) => message(ask + (r.overheard ? OVERHEARD : ''), r.text, r.from, said), r.overheard ? undefined : finding(show))
+      if (!picked.agent && r.overheard) return this.log(`What was overheard was left alone: ${picked.why}`)
       if (!picked.agent) return await say(`No agent takes this: ${picked.why}.${this.online(all)}`)
+      say = r.say
       const { agent, why, brief } = picked
       const sent = await client.send(owner, agent.id, message('', named?.text ?? r.text, r.from, said, brief), 0)
       const done = await settled(client, owner, agent.id, sent, working(agent, why, show))
