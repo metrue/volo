@@ -1,8 +1,9 @@
 // Serves release-assets.mjs output (built for this platform) as volo.science does, a file for each key, installs it with
 // `curl .../install.sh | sh`, smoke-tests the install, checks that a bad checksum installs nothing, and updates twice.
+// Last, the install is made one from before bin/volo: it updates, and going back to it by hand still runs.
 // Usage: node scripts/install-test.mjs <assets dir>
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -35,7 +36,7 @@ try {
     files.set(relative(assets, join(f.parentPath, f.name)), readFileSync(join(f.parentPath, f.name)))
   }
   const release = join(assets, 'releases', `v${version}`), tarball = readFileSync(join(release, download))
-  for (const next of ['99.0.0', '99.0.1']) {
+  for (const next of ['99.0.0', '99.0.1', '99.0.2']) {
     files.set(`releases/v${next}/${download}`, tarball)
     files.set(`releases/v${next}/SHA256SUMS`, readFileSync(join(release, 'SHA256SUMS')))
   }
@@ -59,13 +60,25 @@ try {
   if (bad.status === 0 || !bad.output.includes('does not match its checksum')) fail(`a bad checksum installed:\n${bad.output}`)
   if (current() !== `versions/${version}` || installed() !== version) fail('a bad checksum changed the install')
 
-  for (const next of ['99.0.0', '99.0.1']) {
+  const update = async (next) => {
     files.set('releases/latest', next)
-    const update = await run(bin, ['update'], { env })
-    if (update.status !== 0) fail(`volo update to ${next} failed:\n${update.output}`)
+    const updated = await run(bin, ['update'], { env })
+    if (updated.status !== 0) fail(`volo update to ${next} failed:\n${updated.output}`)
   }
+  for (const next of ['99.0.0', '99.0.1']) await update(next)
   if (current() !== 'versions/99.0.1' || installed() !== '99.0.0,99.0.1') fail(`after updates: ${current()}, ${installed()}`)
-  console.log(`install test passed: volo ${version} for ${platform}, a bad checksum refused, updated twice`)
+
+  // An install from before bin/volo: its version has none, and the command is a link to the CLI itself.
+  rmSync(join(dir, 'versions', '99.0.1', 'bin'), { recursive: true })
+  rmSync(bin)
+  symlinkSync(join(dir, 'current', 'dist', 'cli.js'), bin)
+  await update('99.0.2')
+  if (!readlinkSync(bin).endsWith(join('current', 'bin', 'volo'))) fail(`the command links to ${readlinkSync(bin)}, not to bin/volo`)
+  rmSync(join(dir, 'current'))
+  symlinkSync('versions/99.0.1', join(dir, 'current'))
+  const back = await run(bin, ['--version'], { env })
+  if (back.output.trim() !== version) fail(`gone back by hand to the version before bin/volo, volo --version said:\n${back.output}`)
+  console.log(`install test passed: volo ${version} for ${platform}, a bad checksum refused, updated twice, and from before bin/volo`)
 } finally {
   server.close()
   server.closeAllConnections()

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// bin/volo runs this file. The shebang is for the links that installers before bin/volo made straight to it.
 import { realpathSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'

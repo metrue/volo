@@ -45,9 +45,13 @@ rmdir "$staging"
 # The version replaced stays, to go back to by hand; older ones go.
 previous=$(readlink "$dir/current" 2>/dev/null || true)
 ln -sfn "versions/$version" "$dir/current"
-ln -sfn "$dir/current/dist/cli.js" "$bin/volo"
+ln -sfn "$dir/current/bin/volo" "$bin/volo"
 for old in "$dir"/versions/*; do
-  case "versions/${old##*/}" in "versions/$version" | "$previous") ;; *) rm -rf "$old" ;; esac
+  case "versions/${old##*/}" in
+    # A version from before bin/volo has none: its CLI, which a node shebang runs, stands in.
+    "versions/$version" | "$previous") [ -e "$old/bin/volo" ] || { mkdir -p "$old/bin" && ln -s ../dist/cli.js "$old/bin/volo"; } ;;
+    *) rm -rf "$old" ;;
+  esac
 done
 
 echo "Installed volo $version: $bin/volo"

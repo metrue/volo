@@ -17,3 +17,10 @@ jobs:
       - run: node cli/scripts/release-assets.mjs dist/metrue-volo-*.tgz dist/site current
       - run: npm run smoke -w cli -- "$PWD"/dist/metrue-volo-*.tgz
       - run: npm run install-test -w cli -- "$PWD/dist/site"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: A Node older than 22 is told what volo needs
+        run: |
+          mkdir "$RUNNER_TEMP/old" && tar -xzf dist/metrue-volo-*.tgz -C "$RUNNER_TEMP/old"
+          "$RUNNER_TEMP/old/package/bin/volo" --version 2>&1 | grep -F 'volo needs Node 22 or later; this is Node v20.'
