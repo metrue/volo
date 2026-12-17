@@ -54,7 +54,7 @@ function desk(agents = roster, replies: Parameters<typeof fakeServer>[1] = routi
   const d = new Desk(server, 'dispatch-hub', (l) => logged.push(l))
   const take = (text: string, more: Partial<Request> = {}) =>
     d.take({ text, say: async (m) => { said.push(m) }, show: async (m) => { shown.push(m) }, ...more })
-  return { take, sent, said, shown, logged }
+  return { take, server, sent, said, shown, logged }
 }
 
 test('a request goes to the dispatcher, then to the agent it picks with its brief: the desk shows who has it and why, then says the reply under its address', async () => {
@@ -144,6 +144,29 @@ test('when no agent takes a request the desk says why and who is online; an unkn
   expect(alone.said).toEqual(['No agent takes this: no agent is online.'])
 })
 
+test('what was overheard goes to the dispatcher, whatever it starts with, and nothing is shown or said until an agent has it; when none does it is left alone, and that is logged', async () => {
+  const waits: number[] = []
+  const h = desk(roster, { ...routing, 'dispatch-hub': (_, read) => read < 2 ? { status: 'running' } : routing['dispatch-hub']() }, (s) => waits.push(s))
+  await h.take('and the map too', { overheard: true, from: 'bob', before: async () => [{ from: 'alice', text: 'the trip list crashes' }] })
+  expect(h.sent[0].text).toContain(']\n\nNobody addressed this request to the agents: they overheard it.')
+  expect(h.sent[0].text.endsWith(`\n\n${SAID}\nalice: the trip list crashes\n\nThe request, from bob:\nand the map too`)).toBe(true)
+  expect(h.sent[1].text.startsWith(BRIEF)).toBe(true)
+  expect(waits).toEqual([60, 60])
+  expect(h.shown).toEqual(['**ios@air** is on it: it is the iOS app'])
+  expect(h.said).toEqual(['**ios@air**:\n\nios did it'])
+  await h.take('The trip list crashes')
+  expect(h.sent.at(-2)?.text).not.toContain('Nobody addressed')
+  await h.take('web@my-box: fix the RSS feed', { overheard: true })
+  expect(h.sent.slice(-2).map((s) => s.id)).toEqual(['dispatch-hub', 'ios-air'])
+  expect(h.sent.at(-1)?.text.endsWith('The request:\nweb@my-box: fix the RSS feed')).toBe(true)
+
+  const chatter = desk(roster, { 'dispatch-hub': () => ({ reply: '{"agent":null,"why":"they are thanking each other."}' }) })
+  await chatter.take('thanks!', { overheard: true })
+  await chatter.take('  ', { overheard: true })
+  expect(chatter).toMatchObject({ said: [], shown: [], logged: ['What was overheard was left alone: they are thanking each other'] })
+  expect(chatter.sent).toHaveLength(1)
+})
+
 test('a brief is cut to its start, in half the room at most, and the conversation to its latest messages, each whole, so each message fits', async () => {
   const said = Array.from({ length: 4000 }, (_, i) => ({ from: `u${i}`, text: `${'字'.repeat(10)}\nand more` }))
   const h = desk(roster, { ...routing, 'dispatch-hub': () => ({ reply: `{"agent":"ios-air"}\nSTART ${'字'.repeat(20000)} END` }) })
@@ -160,7 +183,7 @@ test('a brief is cut to its start, in half the room at most, and the conversatio
   for (const text of [asked, told]) expect(MAX_TEXT_BYTES - utf8Bytes(text)).toBeLessThan(100)
 })
 
-test('a request is still taken when its conversation cannot be read, and answered when what it shows cannot be shown; a failed turn, an empty request and an error are said, and the error logged', async () => {
+test('a request is still taken when its conversation cannot be read, and answered when what it shows cannot be shown; a failed turn, an empty request and an error are said, and the error logged, which is all that happens to one overheard', async () => {
   const unread = desk()
   await unread.take('go', { from: 'carol', before: async () => { throw new Error('Slack conversations.replies: missing_scope') } })
   expect(unread.sent[0].text.endsWith('\n\nThe request, from carol:\ngo')).toBe(true)
@@ -181,10 +204,12 @@ test('a request is still taken when its conversation cannot be read, and answere
   expect(empty.said).toEqual([expect.stringContaining('Tell me what to do')])
   expect(empty.sent).toHaveLength(0)
 
-  const { server } = fakeServer(roster, routing)
-  server.client.list = async () => { throw new Error('fetch failed') }
-  const said: string[] = [], logged: string[] = []
-  await new Desk(server, 'dispatch-hub', (l) => logged.push(l)).take({ text: 'crash', say: async (m) => { said.push(m) }, show: async () => {} })
-  expect(said).toEqual(['Something went wrong: fetch failed'])
-  expect(logged).toEqual(['A request was not answered: fetch failed'])
+  const broken = desk()
+  broken.server.client.list = async () => { throw new Error('fetch failed') }
+  await broken.take('crash')
+  expect(broken.said).toEqual(['Something went wrong: fetch failed'])
+  expect(broken.logged).toEqual(['A request was not answered: fetch failed'])
+  await broken.take('thanks!', { overheard: true })
+  expect(broken.said).toHaveLength(1)
+  expect(broken.logged).toEqual(Array(2).fill('A request was not answered: fetch failed'))
 })

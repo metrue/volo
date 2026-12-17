@@ -73,6 +73,27 @@ test('a direct message is a request too, with a file or not; the bot\'s own mess
   expect(h.taken).toHaveLength(2)
 })
 
+test('a message without a mention is overheard in a thread the bot has posted in, read once; in another thread, outside one or with a mention it is not', async () => {
+  const answered = [{ ts: '100.1', user: 'UALICE', text: `<@${BOT}> the trip list shows miles` }, { ts: '100.2', user: BOT, bot_id: 'B0', text: '**ios@air**:\n\nfixed' }]
+  const h = slack({ 'conversations.replies': ({ ts }) => ({ messages: ts === '100.1' ? answered : [{ ts: '200.1', user: 'UALICE', text: 'lunch?' }] }) })
+  const reply = (text: string, more: Partial<SlackEvent> = {}): SlackEvent =>
+    ({ type: 'message', channel_type: 'channel', user: 'UBOB', text, channel: 'C1', ts: '100.3', thread_ts: '100.1', ...more })
+  await h.request(reply('and the map too'))
+  expect(h.taken.map(({ text, from, overheard }) => ({ text, from, overheard }))).toEqual([{ text: 'and the map too', from: 'Bob B', overheard: true }])
+  expect(await lines(h.taken[0])).toBe('alice: the trip list shows miles\nvolo: **ios@air**:\n\nfixed')
+  expect(h.of('conversations.replies')).toEqual([{ channel: 'C1', latest: '100.3', ts: '100.1', limit: '999' }])
+
+  for (const e of [reply('me too', { ts: '200.2', thread_ts: '200.1' }), reply('hello', { thread_ts: undefined }), reply(`<@${BOT}> and that`)]) await h.request(e)
+  expect(h.taken).toHaveLength(1)
+  expect(h.of('conversations.replies')).toHaveLength(2)
+  await h.request(mention('and that', { ts: '100.5', thread_ts: '100.1' }))
+  expect(h.taken[1].overheard).toBe(false)
+
+  const unread = slack({ 'conversations.replies': () => ({ ok: false, error: 'missing_scope' }) })
+  await expect(unread.request(reply('and the map too'))).rejects.toThrow('missing_scope')
+  expect(unread.taken).toHaveLength(0)
+})
+
 test('before a request in a thread comes the thread up to it, each message under its writer\'s name, the bot\'s own posts too', async () => {
   const thread = [{ ts: '100.1', user: 'UALICE', text: 'the trip list shows miles' }, { ts: '100.2', user: 'UBOB', text: '<@UALICE> it should be km &amp; <https://x.test/spec|the spec> says so' },
     { ts: '100.3', user: 'UBOB', subtype: 'channel_join', text: 'joined' }, { ts: '100.4', user: 'UALICE', text: '' },

@@ -1,6 +1,6 @@
 # Slack
 
-在 Slack 里提出请求，负责这项工作的 agent 会在帖子里回复。`volo slack` 运行在你团队的机器所登录的 server 旁边，例如[你自己的 server](remote.md#your-own-server)。在频道里提到这个 bot，或直接给它发私信，消息就会交给该 server 上在线的某个 agent，它的回复会发在帖子里。由一个你选定的 agent，即调度员，来决定交给哪一个。
+在 Slack 里提出请求，负责这项工作的 agent 会在帖子里回复。`volo slack` 运行在你团队的机器所登录的 server 旁边，例如[你自己的 server](remote.md#your-own-server)。在频道里提到这个 bot，或直接给它发私信，消息就会交给该 server 上在线的某个 agent，它的回复会发在帖子里，之后在这个帖子里继续说就不必再提到它。由一个你选定的 agent，即调度员，来决定交给哪一个。
 
 ## 配置
 
@@ -30,11 +30,16 @@
      event_subscriptions:
        bot_events:
          - app_mention
+         - message.channels
+         - message.groups
          - message.im
+         - message.mpim
      socket_mode_enabled: true
    ```
 
    把它安装到工作区，并复制它的 **Bot User OAuth Token**（`xoxb-…`）。在 **Basic Information** 的 **App-Level Tokens** 下，生成一个带 `connections:write` 权限的 token（`xapp-…`）。Socket Mode 不需要公网 URL：bot 主动连接 Slack。
+
+   `message.channels`、`message.groups` 和 `message.mpim` 这三个事件让你可以在帖子里不提到 bot 就继续说下去。没有它们的 app 只应答提到它的消息和私信。要给已有的 app 加上，打开 **Event Subscriptions** 下的 **Subscribe to bot events**，加上这三个并保存。
 
 2. **启动调度员。** 它和其他 agent 一样，运行在一台登录了该 server 的机器上。它只读不写，所以一个空文件夹就够了：
 
@@ -64,7 +69,8 @@
 
 - **以地址开头**的消息直接交给那个 agent：`@volo web@laptop: fix the RSS feed`。如果那个 agent 不在线，bot 会说明，它上线后再处理这条请求。
 - **其他消息**先交给调度员。它收到这条请求、请求所在的对话，以及除它之外在线的 agent，每个都附有地址、负责什么、所在文件夹的名称、它的 harness，以及收件箱中等待的消息数。它的回答是其中一个 agent、理由，以及写给那个 agent 的简报。每一次决定都留在调度员在[聊天页](chat.md#one-chat-for-all-agents)中的对话里。
-- **之后的请求**以同样的方式分配。对话里能看到之前的请求由谁回答，所以调度员会把工作留给那个 agent，除非请求是给另一个的。在频道里，bot 只能看到提到它的消息，所以要再次提到它；在私信里，直接写即可。
+- **之后的请求**以同样的方式分配。对话里能看到之前的请求由谁回答，所以调度员会把工作留给那个 agent，除非请求是给另一个的。在 bot 发过言的帖子里和私信里，直接写即可；在其他地方，要再次提到它。
+- **在 bot 发过言的帖子里**，消息不必提到 bot：每一条都会交给调度员，它会把向 agent 提出要求、或接着它们的工作往下说的消息转交出去。其余的什么都得不到，既没有回复，也没有进行中的消息：包括人与人之间的交谈，以及没有 agent 接手的请求。提到 bot 就能知道原因，也可以自己把请求发给某个地址。转交出去的消息，要等某个 agent 接手后才有进行中的消息。
 - **没有合适的 agent 时**，或调度员不在线、出错时，bot 会说明原因并列出在线的 agent，方便你指名其中一个。
 
 等待期间，bot 在帖子里保留一条进行中的消息：先是 `Finding the agent for this…`，然后是由哪个 agent 接手、理由，以及它已经工作了多久，或在它的收件箱里等了多久。时间在第一分钟内每十秒变一次，之后每分钟变一次。这一轮结束时，回复发在 agent 的地址下面，进行中的消息随即移除，所以帖子里留下的是请求和它的回答。
@@ -81,7 +87,7 @@
 
 调度员选出的 agent 会在这段对话之前收到调度员的简报：要做什么、定下了什么，以及对话里还有什么与它有关。简报只是对这段对话的一种解读，对话才是实际说过的话，所以两者 agent 都有。你自己指名的 agent 没有简报，因为没有调度员读过这段对话。
 
-bot 在被提到时读取这些内容，凭借 `channels:history`、`groups:history`、`mpim:history` 和 `im:history` 权限，范围是它被邀请进入的频道；`users:read` 让它得到名字。没有这些权限时它仍会接手请求，只发送请求本身。
+bot 凭借 `channels:history`、`groups:history`、`mpim:history` 和 `im:history` 权限读取这些内容，范围是它被邀请进入的频道；`users:read` 让它得到名字。对帖子里没有提到它的回复，它会先读取这个帖子，看自己是否在其中发过言；没有的话就不理会这条回复。没有这些权限时，它仍会接手提到它的请求，只发送请求本身；没有提到它的回复它无从判断，也就不理会。
 
 ## agent 负责什么
 
@@ -89,4 +95,4 @@ bot 在被提到时读取这些内容，凭借 `channels:history`、`groups:hist
 
 ## 谁能做什么
 
-任何能在 bot 所在频道里提到它、或能给它发私信的人，都能让该 server 上任何在线的 agent 运行一轮，使用的是那个 agent 的 [harness 命令](harness.md#the-harness-command)及其权限。只把 bot 邀请到每个人都可以这样做、而且其中的发言可以交给 agent 的地方：bot 在请求之前读到的内容会发送给调度员和接手请求的 agent，并像任何消息一样保存在它们在 server 上的对话里。见[安全模型](security.md#security-model)。
+任何能在 bot 所在频道里提到它、或能给它发私信的人，都能让该 server 上任何在线的 agent 运行一轮，使用的是那个 agent 的 [harness 命令](harness.md#the-harness-command)及其权限。只把 bot 邀请到每个人都可以这样做、而且其中的发言可以交给 agent 的地方：bot 在请求之前读到的内容会发送给调度员和接手请求的 agent，并像任何消息一样保存在它们在 server 上的对话里。在 bot 发过言的帖子里，每条消息都是如此：无论是不是请求，它都会连同之前的帖子内容一起交给调度员。见[安全模型](security.md#security-model)。
