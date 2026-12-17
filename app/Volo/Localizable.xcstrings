@@ -190,6 +190,16 @@
         }
       }
     },
+    "Chat with your coding agents." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "和你的编程 agent 对话。"
+          }
+        }
+      }
+    },
     "Connecting…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -722,6 +732,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在终端里输入"
+          }
+        }
+      }
+    },
+    "Use your GitHub account for volo cloud." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 GitHub 账号登录 volo cloud。"
           }
         }
       }

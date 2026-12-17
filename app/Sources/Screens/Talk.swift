@@ -25,6 +25,9 @@ struct Talk: View {
                 }
                 .padding()
             }
+            #if os(iOS)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
             .defaultScrollAnchor(.bottom)
             // Stays with what arrives while the reader is at the end, and leaves them alone further up. The scroll
             // waits for the new content to be laid out, which pushes the end out of sight for a moment.
@@ -39,8 +42,8 @@ struct Talk: View {
         }
         .overlay {
             if let room {
-                if space.posts(in: room.name).isEmpty { Unsaid(room: room) }
-            } else if entries.isEmpty {
+                if space.posts(in: room.name).isEmpty, space.working(in: room).isEmpty { Unsaid(room: room) }
+            } else if entries.isEmpty, agent?.asks?.isEmpty != false {
                 ContentUnavailableView("No messages yet", systemImage: "text.bubble")
             }
         }
@@ -48,8 +51,19 @@ struct Talk: View {
         .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 1) {
+                    Text(title).font(.headline)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
+        }
         #else
-        .navigationSubtitle(room?.standing ?? agent.map { "\($0.runs) · \($0.machine)" } ?? "")
+        .navigationSubtitle(subtitle)
         #endif
         .toolbar {
             if let room { Pause(space: space, room: room) }
@@ -73,6 +87,10 @@ struct Talk: View {
     private var agent: Agent? {
         guard case .agent(let id) = conversation else { return nil }
         return space.agents.first { $0.id == id }
+    }
+
+    private var subtitle: String {
+        room?.standing ?? agent.map { "\($0.runs) · \($0.machine)" } ?? ""
     }
 
     private var title: String {
@@ -174,6 +192,25 @@ struct Unsaid: View {
     }
 }
 
+private struct Outgoing: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .textSelection(.enabled)
+            #if os(iOS)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 10)
+            .background(.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
+            .padding(.leading, 36)
+            #else
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+            #endif
+    }
+}
+
 /// One post in a room: the owner's as their own messages are, an agent's under its address.
 struct Said: View {
     let post: Post
@@ -181,11 +218,7 @@ struct Said: View {
     var body: some View {
         if post.mine {
             VStack(alignment: .trailing, spacing: 4) {
-                Text(post.text)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                Outgoing(text: post.text)
                 Text(post.at, style: .time).font(.caption2).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -214,11 +247,7 @@ struct Turn: View {
                 if let room = entry.answers.first?.message.room {
                     Text("A turn in the room \(room)").font(.callout).foregroundStyle(.secondary)
                 } else if !entry.text.isEmpty {
-                    Text(entry.text)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                    Outgoing(text: entry.text)
                 }
                 if let answer = entry.answers.first {
                     ForEach(Array(entry.files.enumerated()), id: \.offset) { index, file in
