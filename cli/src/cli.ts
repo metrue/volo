@@ -19,6 +19,7 @@ import { room } from './commands/room.js'
 import { rotate } from './commands/rotate.js'
 import { send } from './commands/send.js'
 import { serve } from './commands/serve.js'
+import { slack } from './commands/slack.js'
 import { up } from './commands/up.js'
 import { update } from './commands/update.js'
 import { VERSION } from './version.js'
@@ -30,7 +31,7 @@ async function version(_argv: string[], io: Io): Promise<number> {
 
 const commands: Record<string, Command> = { up: guarded(up), relay: guarded(serve), login: guarded(login), logout: guarded(logout),
   down: guarded(down), logs: guarded(logs), ls: guarded(ls), send: guarded(send), rotate: guarded(rotate), rm: guarded(rm), room: guarded(room), chat: guarded(chat),
-  serve: guarded(serve), doctor: guarded(doctor), update, '--version': version }
+  serve: guarded(serve), slack: guarded(slack), doctor: guarded(doctor), update, '--version': version }
 
 export async function main(argv: string[], io: Io): Promise<number> {
   const [name, ...rest] = argv

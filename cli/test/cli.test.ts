@@ -252,14 +252,14 @@ test('ls lists the agents saved here as stopped while they do not run, with or w
   expect(on.out()).toMatch(/\nloc@air\s+claude\s+stopped\s+1\n$/)
 })
 
-test('ls -l and ls <address> show each agent\'s details: model, folder, where it works, status, and its state and chat link on each server', async () => {
+test('ls -l and ls <address> show each agent\'s details: what it is for, model, folder, where it works, status, and its state and chat link on each server', async () => {
   login()
   const lists = { [LOCAL.url]: [status('rev-air', true, 2, { cwd: '/work/rev', startedAt: Date.now() - 3 * HOUR - 5 * 60_000, model: 'claude-opus-5-5',
-    workdir: '/work/rev/.claude/worktrees/ux', sandbox: 'shell commands' })],
+    workdir: '/work/rev/.claude/worktrees/ux', sandbox: 'shell commands', about: 'The Mile iOS app' })],
     'https://server.test': [status('rev-air', false, 0, { lastSeen: Date.UTC(2026, 11, 9, 10, 0) }), status('far-box', true, 0)] }
   const one = setup({ local: LOCAL, lists })
   expect(await main(['ls', 'rev@air'], one.io)).toBe(0)
-  expect(one.out()).toBe('rev@air\n  harness:     claude\n  model:       claude-opus-5-5\n  folder:      /work/rev\n' +
+  expect(one.out()).toBe('rev@air\n  about:       The Mile iOS app\n  harness:     claude\n  model:       claude-opus-5-5\n  folder:      /work/rev\n' +
     '  works in:    /work/rev/.claude/worktrees/ux\n  sandbox:     shell commands\n' +
     '  status:      local online, server.test offline, up 3h 5m, 2 in inbox\n' +
     `  local:       ${'online'.padEnd(34)}  ${LOCAL.url}/#rev-air\n` +

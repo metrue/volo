@@ -110,7 +110,7 @@ export class Agent extends DurableObject<Env> {
   private describe(i: Running) {
     this.store.setMeta('harness', i.harness)
     for (const [key, value] of [['cwd', i.cwd], ['links', i.links && JSON.stringify(i.links)], ['version', i.version],
-      ['rooms', i.rooms ? '1' : undefined], ['live', i.live ? '1' : undefined], ['sandbox', i.sandbox]] as const) {
+      ['rooms', i.rooms ? '1' : undefined], ['live', i.live ? '1' : undefined], ['sandbox', i.sandbox], ['about', i.about]] as const) {
       if (value === undefined) this.store.deleteMeta(key)
       else this.store.setMeta(key, value)
     }
@@ -164,7 +164,7 @@ export class Agent extends DurableObject<Env> {
     const id = this.store.meta('id')
     if (id === undefined) return null
     const cwd = this.store.meta('cwd'), links = this.store.meta('links'), startedAt = this.store.meta('startedAt'), model = this.store.meta('model')
-    const workdir = this.store.meta('workdir'), sandbox = this.store.meta('sandbox')
+    const workdir = this.store.meta('workdir'), sandbox = this.store.meta('sandbox'), about = this.store.meta('about')
     const heard = this.worker.lastHeard() ?? 0
     const seen = Math.max(Number(this.store.meta('lastSeen') ?? 0), heard) || null
     const note = this.worker.note(), asks = this.asks()
@@ -178,6 +178,7 @@ export class Agent extends DurableObject<Env> {
       ...(model !== undefined && { model }),
       ...(workdir !== undefined && { workdir }),
       ...(sandbox !== undefined && { sandbox }),
+      ...(about !== undefined && { about }),
       ...(this.store.meta('rooms') !== undefined && { rooms: true }),
       ...(this.store.meta('live') !== undefined && { live: true }),
       ...(note !== undefined && { note }),

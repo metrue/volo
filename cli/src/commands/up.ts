@@ -14,6 +14,7 @@ import { chatLink, labelled, loggedIn, onPath, parseOptions, Refusal, UsageError
 import { enrol, links, serving, unserved } from './links.js'
 import { agentNameFor, addressOf } from './names.js'
 import { startDetached } from './detach.js'
+import { resolveAbout } from './about.js'
 import { words } from './words.js'
 
 const DEFAULT_TURN_TIMEOUT_MIN = 120
@@ -22,7 +23,7 @@ const MAX_TURN_TIMEOUT_MIN = 1440
 export const OPTIONS = {
   name: { type: 'string' }, machine: { type: 'string' }, cwd: { type: 'string' },
   detach: { type: 'boolean', short: 'd' }, watch: { type: 'boolean' }, 'turn-timeout': { type: 'string' }, new: { type: 'boolean' },
-  server: { type: 'string', multiple: true },
+  server: { type: 'string', multiple: true }, about: { type: 'string' },
   // Ignored: up no longer opens a browser, and scripts and older workers still pass it.
   'no-open': { type: 'boolean' },
 } as const
@@ -85,18 +86,20 @@ export async function up(argv: string[], io: Io): Promise<number> {
       throw new Refusal(`${saved.address} was created in ${saved.cwd}; its conversation lives there. Run "volo up" from that directory.`)
     }
     const added = (values.server ?? []).map((s) => loggedIn(s, io))
+    const { about, owned, from } = resolveAbout(values.about, saved, cwd)
 
     // The worker startDetached forks has its launcher waiting on onReady.
     if (!values.watch && !io.onReady) return await startDetached(argv, io)
     const login = loginNeeded(adapter, io.env, cwd), sandbox = adapter.sandbox?.(options, cwd)
     unregister = registerWorker({ id: `${name}-${machine}`, argv, cwd })
-    const { enrolled, problems: refused } = await enrol(io, saved, { name, machine, harness: adapter.harness, cwd, version: VERSION, rooms: true, sandbox }, added)
+    const { enrolled, problems: refused } = await enrol(io, saved, { name, machine, harness: adapter.harness, cwd, version: VERSION, rooms: true, sandbox, about }, added)
     if (!enrolled.length) throw unserved(refused)
 
     const { id, address } = enrolled[0].reg
     const state: AgentState = readAgent(id) ?? { id, address, harness: adapter.harness,
       sessionId: adapter.newSession().sessionId, started: false, links: {} }
     state.cwd = cwd
+    state.about = owned
     const fresh = values.new && state.started
     if (fresh) Object.assign(state, { sessionId: undefined, ...adapter.newSession() })
     for (const e of enrolled) state.links[e.address.name] = { relay: e.address.url, agentToken: e.reg.agentToken }
@@ -104,6 +107,7 @@ export async function up(argv: string[], io: Io): Promise<number> {
     // Registering returns the only copy of the URL, so it is printed before anything that can fail, refuse or wait.
     io.stdout(`agent:  ${address}   (${shown([adapter.command, ...rest])})\n`)
     io.stdout(`cwd:    ${cwd}\n`)
+    if (about) io.stdout(`about:  ${about}${from ? `   (from ${from}; --about says it in your words)` : ''}\n`)
     const said = permissionsSaid(adapter, options)
     if (said) io.stdout(`${said}\n`)
     if (sandbox) io.stdout(`sandbox: ${sandbox}, set by your ${adapter.command} options\n`)

@@ -1,5 +1,5 @@
 import { fileName, fileType } from '../../../protocol/files'
-import { MAX_FILE_BYTES, MAX_FILE_MB, MAX_FILES, MAX_WAIT_S } from '../../../protocol/limits'
+import { ABOUT_CHARS, MAX_FILE_BYTES, MAX_FILE_MB, MAX_FILES, MAX_WAIT_S } from '../../../protocol/limits'
 import { isHarness, isLinkName, isOrigin, LINK_NAMES, type CopyBody, type FileInfo, type LinkName, type ReplyBody, type Running }
   from '../../../protocol/types'
 import type { Env } from './context'
@@ -74,7 +74,7 @@ const isLinks = (v: unknown): v is LinkName[] =>
 const VERSION_RE = /^[0-9A-Za-z.+-]{1,32}$/
 const isFolder = (v: unknown): v is string => isString(v) && v !== '' && v.length <= 1024
 export function parseRunning(b: Record<string, unknown> | null): Running | Response {
-  const { harness, cwd, links, version, rooms, live, sandbox } = b ?? {}
+  const { harness, cwd, links, version, rooms, live, sandbox, about } = b ?? {}
   if (!isHarness(harness)) return badRequest('invalid harness')
   if (cwd !== undefined && !isFolder(cwd)) return badRequest('invalid cwd')
   if (links !== undefined && !isLinks(links)) return badRequest('invalid links')
@@ -82,7 +82,8 @@ export function parseRunning(b: Record<string, unknown> | null): Running | Respo
   if (rooms !== undefined && typeof rooms !== 'boolean') return badRequest('invalid rooms')
   if (live !== undefined && typeof live !== 'boolean') return badRequest('invalid live')
   if (sandbox !== undefined && !(isString(sandbox) && sandbox !== '' && sandbox.length <= 80)) return badRequest('invalid sandbox')
-  return { harness, cwd, links, version, rooms, live, sandbox } as Running
+  if (about !== undefined && !(isString(about) && about.trim() !== '' && about.length <= ABOUT_CHARS)) return badRequest('invalid about')
+  return { harness, cwd, links, version, rooms, live, sandbox, about } as Running
 }
 
 export function parseReply(b: Record<string, unknown> | null): ReplyBody | null {

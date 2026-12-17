@@ -50,6 +50,12 @@ export const fetchTrusting: typeof fetch = async (input, init) => {
   }
 }
 
+// A message once its turn is over, waited for a minute at a time.
+export async function settled(client: Pick<ServerClient, 'getMessage'>, owner: string, id: string, message: Message): Promise<Message> {
+  while (message.status !== 'done' && message.status !== 'failed') message = await client.getMessage(owner, id, message.id, 60)
+  return message
+}
+
 export class ServerClient {
   private base: string
 

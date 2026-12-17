@@ -65,6 +65,7 @@ Or let your agent set it up. Paste this into Claude Code, Codex, Pi or Cursor CL
 - [Remote addresses](docs/remote.md): volo cloud, your own server, agents on several machines
 - [The chat](docs/chat.md): agent pages, one chat for all agents, the app, rooms
 - [Commands](docs/commands.md): every command and what it does
+- [Slack](docs/slack.md): ask in Slack, and the agent the work belongs to answers
 - [The harness command](docs/harness.md): harness options, sessions, joining your own session, permissions, sandboxing
 - [Security and limits](docs/security.md): what each credential reaches, and the limits
 - [Architecture](docs/architecture.md): how the CLI, the server and the harness fit together

@@ -29,17 +29,20 @@ export type Io = {
   sleep?: (ms: number) => Promise<void>
   localServer?: (o: { start: boolean }) => Promise<{ url: string; ownerToken: string } | { problem: string }>
   restart?: typeof restart
+  fetch?: typeof fetch
+  WebSocket?: typeof WebSocket
 }
 export type Command = (argv: string[], io: Io) => Promise<number>
 
 export const USAGE = `usage: volo <command>
 
   up <harness command> [--name <name>] [--machine <m>] [--cwd <dir>] [--turn-timeout <minutes>] [--new]
-     [--watch] [--server <server>]...
+     [--watch] [--server <server>]... [--about <text>]
      start an agent here in the background, named like volo-swift-falcon (reused on the next run here). The harness
      command is claude, codex, pi or cursor-agent, with its own options in quotes: volo up 'claude --model opus'.
      --watch keeps it in this terminal, showing its steps, until Ctrl-C. --server puts it on a server this machine is
-     logged in to, beside the ones it is on; a new agent is put on the first login when none is named
+     logged in to, beside the ones it is on; a new agent is put on the first login when none is named. --about says
+     what it is for, kept for later ups (--about '' forgets it); without it, the folder's README says
   down [<name@machine>] [--all]  take this folder's agents offline, or the one named, or all on this machine; they
      keep their names, pages and conversations for the next up
   logs [<name@machine>] [-f] [-n <lines>]  print the end of the log of this folder's agent, or of the one named, as it
@@ -63,6 +66,9 @@ export const USAGE = `usage: volo <command>
   room turns <room> <n|none>   how many turns the agents may take after a message of yours (${ROOM_TURNS})
   send <room> <text> [--no-wait] [--json]  write to a room as its captain, and print what the agents answer
   chat                    print one-time links that sign a browser in to the chat
+  slack --dispatcher <name@machine> [--server <server>]  answer Slack: each request goes to the agent it starts
+     with, the one already answering in its thread, or the one the dispatcher agent picks; the reply is posted in the
+     thread. It reads SLACK_APP_TOKEN and SLACK_BOT_TOKEN, and serves the first login, or the server named
   serve [--port <port>]   run the local server in the foreground (up starts it on its own)
   serve --url <https url> --data <folder> [--port <port>]  run a server for the machines on your network: they log
      in to it with "volo login --host <https url>" and its owner token, kept in the folder; with --http on both,

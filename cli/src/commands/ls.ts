@@ -60,10 +60,10 @@ function describe(a: Agent, answered: Answered) {
   })
   const known = Object.values(a.links).flatMap((l) => l.status ?? [])
   const started = known.flatMap((s) => s.online && s.startedAt ? [s.startedAt] : [])
-  const latest = (key: 'model' | 'workdir' | 'sandbox') => (known.find((s) => s.online && s[key]) ?? known.find((s) => s[key]))?.[key] ?? ''
+  const latest = (key: 'model' | 'workdir' | 'sandbox' | 'about') => (known.find((s) => s.online && s[key]) ?? known.find((s) => s[key]))?.[key] ?? ''
   const startedAt = started.length ? Math.max(...started) : undefined
   return { ...a, note: known.find((s) => s.note)?.note ?? '',
-    presence, status: summary(presence), model: latest('model'), workdir: latest('workdir'), sandbox: latest('sandbox'),
+    presence, status: summary(presence), model: latest('model'), workdir: latest('workdir'), sandbox: latest('sandbox'), about: latest('about'),
     startedAt, up: startedAt ? duration(Date.now() - startedAt) : '',
     inbox: known.length ? known.reduce((n, s) => n + s.queued, 0) : undefined }
 }
@@ -82,7 +82,7 @@ function table(io: Io, agents: Listed[]) {
 
 function details(a: Listed): string {
   const width = Math.max(...a.presence.map((p) => p.detail.length))
-  const lines = [['harness', shownHarness(a)], ['model', a.model], ['folder', a.cwd], ['works in', a.workdir], ['sandbox', a.sandbox],
+  const lines = [['about', a.about], ['harness', shownHarness(a)], ['model', a.model], ['folder', a.cwd], ['works in', a.workdir], ['sandbox', a.sandbox],
     ['status', [a.status, a.up && `up ${a.up}`, a.inbox !== undefined && `${a.inbox} in inbox`].filter(Boolean).join(', ')], ['note', a.note],
     ...a.presence.map((p) => [p.link, `${p.detail.padEnd(width)}  ${p.chat}`])]
   const shown = lines.filter(([, v]) => v), longest = Math.max(8, ...shown.map(([k]) => k!.length))
@@ -93,7 +93,7 @@ const shownHarness = (a: Listed) => a.live ? `${a.harness} (terminal)` : a.harne
 
 function asJson(a: Listed) {
   return { address: a.address, harness: a.harness, live: Boolean(a.live), model: a.model || undefined, folder: a.cwd,
-    worksIn: a.workdir || undefined, sandbox: a.sandbox || undefined, status: a.status, startedAt: iso(a.startedAt), inbox: a.inbox, note: a.note || undefined,
+    worksIn: a.workdir || undefined, sandbox: a.sandbox || undefined, about: a.about || undefined, status: a.status, startedAt: iso(a.startedAt), inbox: a.inbox, note: a.note || undefined,
     links: a.presence.map(({ link, state, chat, lastSeen }) => ({ link, state, chat, lastSeen })) }
 }
 

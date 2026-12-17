@@ -667,6 +667,15 @@ test('the sandbox a worker reports on register is listed with the agent, and one
   expect(listed.find((s) => s.address.startsWith(`${name}@`))?.sandbox).toBe('read-only')
 })
 
+test('what a worker says its agent is for is listed with the agent, and one that is blank or over 300 characters is 400', async () => {
+  const name = uniq()
+  for (const about of ['', ' ', 'x'.repeat(301), 1])
+    expect(await (await call('POST', '/agents', { token: OWNER, body: { ...agentBody(uniq()), about } })).json()).toEqual({ error: 'invalid about' })
+  expect((await call('POST', '/agents', { token: OWNER, body: { ...agentBody(name), about: 'The iOS app, in SwiftUI' } })).status).toBe(200)
+  const listed = (await (await call('GET', '/agents', { token: OWNER })).json()) as Array<{ address: string; about?: string }>
+  expect(listed.find((s) => s.address.startsWith(`${name}@`))?.about).toBe('The iOS app, in SwiftUI')
+})
+
 test('POST /agents with a 2000-character cwd, bad links or a bad version is 400', async () => {
   const long = await call('POST', '/agents', { token: OWNER, body: { ...agentBody(uniq()), cwd: 'x'.repeat(2000) } })
   expect(long.status).toBe(400)
