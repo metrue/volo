@@ -6,7 +6,7 @@ import { isPermanent, ServerError, type ServerClient } from '../servers/client.j
 import type { Connection, Hears } from '../servers/connection.js'
 import type { AgentState } from '../state/agents.js'
 import { MAX_TEXT_BYTES, PROGRESS_LINES_PER_FRAME, utf8Bytes } from '../protocol/limits.js'
-import type { CopyBody, LinkName, Message, ReplyBody } from '../protocol/types.js'
+import type { CopyBody, Message, ReplyBody } from '../protocol/types.js'
 import { Mirror } from './mirror.js'
 import { clock, type Event, type Open } from './turn.js'
 import { move, prune, receive } from './uploads.js'
@@ -33,14 +33,14 @@ function elapsed(ms: number) {
 }
 
 export type Link = {
-  name: LinkName; agentToken: string
+  name: string; agentToken: string
   client: Pick<ServerClient, 'reply' | 'copy' | 'file'> & {
     connect(agentToken: string, id: string, on: Required<Hears>): Pick<Connection, 'next' | 'note' | 'asks' | 'progress' | 'replaced' | 'close'> }
   // Brings the server back when it stops answering (the local server, which this machine runs).
   revive?: () => Promise<void>
 }
 
-// One worker, one session, served through one or two servers. A server is asked for a message only while no turn runs
+// One worker, one session, served through each of its servers. A server is asked for a message only while no turn runs
 // and it holds no message waiting here: the server fails its running messages, copies included, whenever asked.
 // The session is what open gives; once it ends, the worker answers the message in flight, lets its copies finish
 // and stops.
@@ -94,9 +94,10 @@ export async function serve(o: {
     const short = next.id.slice(0, 8), started = Date.now()
     const n = next.files?.length ?? 0
     log(`${clock()} ▶ ${short} ${where(link)}${quoted(next.text)}${n ? ` + ${n} file${n > 1 ? 's' : ''}` : ''}`)
-    // A room lives on one server, so its turns are not copied to the other.
+    // A room lives on one server, so its turns are not copied to the others.
     const others = next.room ? [] : links.filter((l) => l !== link)
-    const copy: CopyBody = { sourceId: next.id, text: next.text, createdAt: next.createdAt, origin: link.name, ...(next.files && { files: next.files }) }
+    const copy: CopyBody = { sourceId: next.id, text: next.text, createdAt: next.createdAt,
+      origin: link.name === 'local' ? 'local' : 'remote', ...(next.files && { files: next.files }) }
     const copies = await unlessAborted(Promise.all(others.map((l) => l.client.copy(l.agentToken, state.id, copy)
       .then((m) => [{ link: l, mid: m.id }], () => []))))
     if (copies === 'abort') { log(`${clock()} ■ ${short} stopped`); return 'aborted' }
@@ -115,7 +116,7 @@ export async function serve(o: {
     log(body.exitCode === 0 && !body.error ? `${clock()} ✓ ${short} done in ${took}`
       : `${clock()} ✗ ${short} failed after ${took}: ${body.error ?? `exit ${body.exitCode}`}`)
     if (await sendReply(link, next.id, body) === 'replaced') return 'replaced'
-    for (const l of others) await mirror.copy(l, { ...copy, reply: body })
+    await Promise.all(others.map((l) => mirror.copy(l, { ...copy, reply: body })))
     return 'done'
   }
 

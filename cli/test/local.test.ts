@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { main } from '../src/cli.js'
 import type { Io } from '../src/commands/command.js'
-import { readConfig } from '../src/state/login.js'
+import { logins } from '../src/state/login.js'
 import { localOwnerToken, localServerUrl, ownerTokenIn, serverDir } from '../src/state/server.js'
 import { ensureLocalServer, registerWorker, runLocalServer } from '../src/servers/local.js'
 
@@ -89,7 +89,7 @@ test('serve runs the bundle on 127.0.0.1 only, with the persistent owner token i
     if (lan) await expect(fetch(`http://${lan}:${new URL(url).port}/agents`)).rejects.toThrow()
   })
   expect(h.out()).toMatch(/^Server running at http:\/\/localhost:\d+ \(Ctrl-C to stop\)\n$/)
-  expect(readConfig()).toBeUndefined()
+  expect(logins()[0]).toBeUndefined()
   expect((statSync(join(serverDir(), 'owner.env')).mode & 0o777).toString(8)).toBe('600')
 })
 
@@ -249,7 +249,7 @@ test('login to the local server is refused: it needs no login', async () => {
   expect(await main(['login', '--host', 'http://localhost:8787'], h.io)).toBe(1)
   expect(h.err()).toBe("http://localhost:8787 is this machine's own server, which needs no login. For a tunnel to another server, " +
     'forward it to a different local port and log in to that one.\n')
-  expect(readConfig()).toBeUndefined()
+  expect(logins()[0]).toBeUndefined()
 })
 
 test('the local owner token lives apart from the .env an older "volo relay" deletes when it stops', () => {

@@ -47,7 +47,7 @@ A socket closed with 4004 will not open again as asked: the reason is `signed ou
 - **`POST /d/workers/:id/messages`** with `{ text }`: 202 and the message.
 - **With files,** it is `multipart/form-data`: `text` and up to 5 `file` parts of 10 MB each.
 - **`GET /d/workers/:id/messages/:mid/files/:n`:** the bytes of a message's file. A message with `origin` `local` or
-  `remote` was copied from the agent's other server, which holds its files.
+  `remote` was copied from another of the agent's servers, which holds its files.
 
 ## Prompts
 

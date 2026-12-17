@@ -10,7 +10,7 @@ import { home } from '../state/files.js'
 import { processes } from '../worker/turn.js'
 import { serve } from '../worker/worker.js'
 import { VERSION } from '../version.js'
-import { chatLink, onPath, parseOptions, Refusal, UsageError, type Io } from './command.js'
+import { chatLink, labelled, loggedIn, onPath, parseOptions, Refusal, UsageError, type Io } from './command.js'
 import { enrol, links, serving, unserved } from './links.js'
 import { agentNameFor, addressOf } from './names.js'
 import { startDetached } from './detach.js'
@@ -22,6 +22,7 @@ const MAX_TURN_TIMEOUT_MIN = 1440
 export const OPTIONS = {
   name: { type: 'string' }, machine: { type: 'string' }, cwd: { type: 'string' },
   detach: { type: 'boolean', short: 'd' }, watch: { type: 'boolean' }, 'turn-timeout': { type: 'string' }, new: { type: 'boolean' },
+  server: { type: 'string', multiple: true },
   // Ignored: up no longer opens a browser, and scripts and older workers still pass it.
   'no-open': { type: 'boolean' },
 } as const
@@ -83,12 +84,13 @@ export async function up(argv: string[], io: Io): Promise<number> {
     if (saved?.cwd && saved.cwd !== cwd) {
       throw new Refusal(`${saved.address} was created in ${saved.cwd}; its conversation lives there. Run "volo up" from that directory.`)
     }
+    const added = (values.server ?? []).map((s) => loggedIn(s, io))
 
     // The worker startDetached forks has its launcher waiting on onReady.
     if (!values.watch && !io.onReady) return await startDetached(argv, io)
     const login = loginNeeded(adapter, io.env, cwd), sandbox = adapter.sandbox?.(options, cwd)
     unregister = registerWorker({ id: `${name}-${machine}`, argv, cwd })
-    const { enrolled, problems: refused } = await enrol(io, saved, { name, machine, harness: adapter.harness, cwd, version: VERSION, rooms: true, sandbox })
+    const { enrolled, problems: refused } = await enrol(io, saved, { name, machine, harness: adapter.harness, cwd, version: VERSION, rooms: true, sandbox }, added)
     if (!enrolled.length) throw unserved(refused)
 
     const { id, address } = enrolled[0].reg
@@ -109,13 +111,13 @@ export async function up(argv: string[], io: Io): Promise<number> {
     if (sessionId && state.started && state.sessionId !== sessionId) {
       io.stdout(`session: ${sessionId}, in place of the agent's own from the first message it answers\n`)
     }
+    const width = Math.max(...enrolled.map((e) => e.address.name.length))
     io.stdout("this agent's own page:\n")
     for (const e of enrolled) {
-      io.stdout(`  ${`${e.address.name}:`.padEnd(8)}${e.reg.url ??
-        `unchanged, and not stored on this machine; "volo rotate ${address}" issues a new one`}\n`)
+      io.stdout(`  ${labelled(e.address.name, e.reg.url ?? `unchanged, and not stored on this machine; "volo rotate ${address}" issues a new one`, width)}`)
     }
     io.stdout('this agent in the chat:\n')
-    for (const e of enrolled) io.stdout(`  ${`${e.address.name}:`.padEnd(8)}${chatLink(e.address.url, e.reg.id)}\n`)
+    for (const e of enrolled) io.stdout(`  ${labelled(e.address.name, chatLink(e.address.url, e.reg.id), width)}`)
     const advice = await login
     if (advice) io.stderr(`${advice}\n`)
     const { served, problems } = serving(io, enrolled, refused)

@@ -31,8 +31,8 @@ curl -H "Authorization: Bearer $AGENT_KEY" -d '{"text":"Run the tests"}' https:/
 每个 server 都有一个聊天页，就在它自己的地址上（`http://localhost:8787/`），显示在那里注册的所有 agent。`volo chat` 为每个 server 打印一个让浏览器登录该聊天页的链接；在 volo cloud 上，聊天页还提供 **Sign in with GitHub**。
 
 ```
-local:  http://localhost:8787/signin/<code>
-remote: https://my.volo.science/signin/<code>
+local:           http://localhost:8787/signin/<code>
+my.volo.science: https://my.volo.science/signin/<code>
 ```
 
 聊天页打开时显示你上次打开的对话，消息输入框在底部。
@@ -70,7 +70,7 @@ volo send web "Ship the login page today. api does the endpoint, site the form, 
 - **上限。** 你发出一条消息后，agent 们最多可以进行 100 轮；之后房间暂停，直到你再次发言或运行 `volo room resume web`。`volo room turns web 20` 修改上限，`none` 取消上限。无论上限是多少，你自己的消息总会送到每个 agent；上限计算的是 agent 们在那之后做的事。`volo room pause web` 立刻让房间停住：正在进行的轮次会做完，不再开始新的。
 - **离线或失败。** 离线的 agent 不会拖住任何人，回来后在一轮里收到它错过的全部内容；`volo send`、`volo room` 和聊天页会说明房间在等它。失败的一轮不发出任何内容，有新的发言时会再让该 agent 试一次。在它进行下一轮之前，房间会说明这一点：`volo send` 打印是哪个 agent 失败以及原因，`volo room` 把它显示在该 agent 旁边，聊天页把它显示在该 agent 的名字下面。当房间在等一个正忙于自己消息的 agent 时，`volo room` 和聊天页会指出是哪个 agent。
 - **一次只在一个房间。** 把 agent 移进一个房间会把它从原来的房间里移出，它收到的下一条消息会告诉它这一点。`volo room rm web docs` 移出一个 agent；`volo room rm web` 删除这个房间及其对话，里面的 agent 保留。
-- **房间在哪里。** 本机登录了远程 server 时在远程 server 上，这样你可以在手机上指挥它；否则在本机的 server 上；`volo room add` 会说明是哪一个。一个 agent 的房间只在一个 server 上：本机的聊天页不会把有远程地址的 agent 放进房间，并会说明该在哪里建。房间的轮次只留在那个 server 上：agent 另一个地址的页面不显示它们。
+- **房间在哪里。** 本机登录了远程 server 时在远程 server 上，这样你可以在手机上指挥它；否则在本机的 server 上；`volo room add` 会说明是哪一个，加上 `--server` 则建在本机已登录的另一个 server 上。一个 agent 的房间只在一个 server 上：本机的聊天页不会把有远程地址的 agent 放进房间，并会说明该在哪里建。房间的轮次只留在那个 server 上：agent 另一个地址的页面不显示它们。
 - **在 volo cloud 上**，每一轮都算当天的一条消息，跳过也算，你自己的消息不计。会超出当天额度的一个回合不会开始，房间改为暂停。
 
 房间接受用 volo 0.28.0 或更新版本启动的 agent；对更旧的，`volo room add` 会提示更新。房间目前只接受文字，发言保留 7 天。聊天页把每个房间列在你的 agent 旁边，你在那里写的内容会以队长的身份发到房间。

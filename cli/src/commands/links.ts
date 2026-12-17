@@ -1,8 +1,7 @@
 import { ServerError, type ServerClient } from '../servers/client.js'
 import { readAgent, writeAgent, type AgentState } from '../state/agents.js'
-import { loginCommand, remoteLogin } from '../state/login.js'
+import { host, loginCommand, logins, type Login } from '../state/login.js'
 import type { Link } from '../worker/worker.js'
-import type { LinkName } from '../protocol/types.js'
 import { PROTOCOL } from '../protocol/version.js'
 import { localServer, newClient, olderServer, Refusal, type Io } from './command.js'
 
@@ -10,27 +9,36 @@ const NOT_LOGGED_IN = 'Not logged in. Run "volo login" first.'
 
 type Enrolment = Parameters<ServerClient['register']>[1]
 type Registration = Awaited<ReturnType<ServerClient['register']>>
-type Address = { name: LinkName; url: string; agentToken?: string; owner?: string }
+type Address = { name: string; url: string; agentToken?: string; owner?: string }
 type Enrolled = { client: ServerClient; reg: Registration; address: Address; unreachable?: string }
-type Problem = [LinkName, string]
+type Problem = [string, string]
 
-// Enrols the agent with the local server and with the remote one it was registered with or is logged in to, both at
-// once: the local server may first have to start. Each is told of both addresses, the local one even if it then fails.
-export async function enrol(io: Io, saved: AgentState | undefined, e: Enrolment): Promise<{ enrolled: Enrolled[]; problems: Problem[] }> {
-  const login = remoteLogin(io.env)
-  const savedRemote = saved?.links.remote
-  const remoteServer = savedRemote?.agentToken ? savedRemote.relay : login?.relay
-  const remote: Address | undefined = remoteServer ? { name: 'remote', url: remoteServer, agentToken: savedRemote?.agentToken,
-    owner: login?.relay === remoteServer ? login.ownerToken : undefined } : undefined
-  const enrolment: Enrolment = { ...e, links: remote ? ['local', 'remote'] : ['local'] }
+// The agent's servers beside the local one: those it was registered with, as long as it has a credential there or the
+// machine a login, and those added; with none, the first login.
+function others(saved: AgentState | undefined, added: Address[], logged: Login[]): Address[] {
+  const kept = Object.entries(saved?.links ?? {}).flatMap(([name, link]): Address[] => {
+    const login = logged.find((l) => host(l.relay) === name)
+    return name !== 'local' && (login || link.agentToken)
+      ? [{ name, url: login?.relay ?? link.relay, agentToken: link.agentToken, owner: login?.ownerToken }] : []
+  })
+  const named = added.filter((a) => !kept.some((k) => k.name === a.name))
+  return kept.length || named.length ? [...kept, ...named]
+    : logged.slice(0, 1).map((l) => ({ name: host(l.relay), url: l.relay, owner: l.ownerToken }))
+}
+
+// Enrols the agent with the local server and with its other servers, all at once: the local server may first have to
+// start. Each is told whether the agent has an address beside the local one, the local one even if the others then fail.
+export async function enrol(io: Io, saved: AgentState | undefined, e: Enrolment, added: Address[] = []): Promise<{ enrolled: Enrolled[]; problems: Problem[] }> {
+  const remote = others(saved, added, logins(io.env))
+  const enrolment: Enrolment = { ...e, links: remote.length ? ['local', 'remote'] : ['local'] }
   const at = (a: Address) => enrolAt(io, saved, a, enrolment).then((r) => ({ name: a.name, r }))
   const local = async () => {
     const l = await localServer(io, true)
-    return 'problem' in l ? { name: 'local' as const, r: l }
+    return 'problem' in l ? { name: 'local', r: l }
       : at({ name: 'local', url: l.url, agentToken: saved?.links.local?.agentToken, owner: l.ownerToken })
   }
   const enrolled: Enrolled[] = [], problems: Problem[] = []
-  for (const { name, r } of await Promise.all([local(), ...remote ? [at(remote)] : []])) {
+  for (const { name, r } of await Promise.all([local(), ...remote.map(at)])) {
     if ('problem' in r) problems.push([name, r.problem])
     else enrolled.push(r)
   }
@@ -53,9 +61,9 @@ export function serving(io: Io, enrolled: Enrolled[], problems: Problem[], live 
   return { served, problems: [...problems, ...older] }
 }
 
-// No remote problem means there was no remote server to try: the owner is not logged in to one.
+// A problem with the local server alone means there was no other to try: the owner is not logged in to one.
 export const unserved = (problems: Problem[]) =>
-  new Refusal([...problems.map(([, p]) => p), ...(problems.some(([name]) => name === 'remote') ? [] : [NOT_LOGGED_IN])].join('\n'))
+  new Refusal([...problems.map(([, p]) => p), ...(problems.some(([name]) => name !== 'local') ? [] : [NOT_LOGGED_IN])].join('\n'))
 
 export function links(io: Io, served: Enrolled[]): Link[] {
   const revive = async () => {
@@ -99,7 +107,7 @@ async function enrolAt(io: Io, saved: AgentState | undefined, a: Address, e: Enr
 }
 
 // Another up may have saved a newer token since this one was read.
-function forgetAgentToken(id: string, name: LinkName, token: string): void {
+function forgetAgentToken(id: string, name: string, token: string): void {
   const current = readAgent(id)
   const link = current?.links[name]
   if (!current || link?.agentToken !== token) return

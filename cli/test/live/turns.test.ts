@@ -100,7 +100,7 @@ async function send(a: Agent, text: string, options: string[],
     async reply(_t: string, _id: string, _mid: string, b: ReplyBody) { body = b },
     async file() { return new TextEncoder().encode(o.file?.text) },
   }
-  await serve({ links: [{ name: 'remote', client: client as never, agentToken: 't' }], state: a.state, cwd: a.work, signal: ac.signal,
+  await serve({ links: [{ name: 'server.test', client: client as never, agentToken: 't' }], state: a.state, cwd: a.work, signal: ac.signal,
     log: console.log, open: processes({ adapter: built(a.harness), state: a.state, options, adopt: o.adopt, cwd: a.work,
       scratchDir: a.scratch, turnTimeoutMs: o.timeoutMs ?? TURN_MS, log: console.log,
       run: async (command, args, ro) => (run = await runProcess(command, args, { ...ro, env })) }) })
