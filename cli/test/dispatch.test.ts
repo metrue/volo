@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { Desk, pick, type Request } from '../src/dispatch.js'
 import { MAX_TEXT_BYTES, utf8Bytes } from '../src/protocol/limits.js'
 import type { AgentStatus } from '../src/protocol/types.js'
@@ -48,21 +48,41 @@ test('no one is picked, and why is said, when no agent is online or the dispatch
     .toEqual({ picked: null, why: 'the dispatcher dispatch@hub failed: turn timed out', asked: 1 })
 })
 
-function desk(agents = roster, replies: Parameters<typeof fakeServer>[1] = routing) {
-  const { server, sent } = fakeServer(agents, replies)
-  const said: string[] = [], logged: string[] = []
+function desk(agents = roster, replies: Parameters<typeof fakeServer>[1] = routing, waited?: (s: number) => void) {
+  const { server, sent } = fakeServer(agents, replies, waited)
+  const said: string[] = [], shown: string[] = [], logged: string[] = []
   const d = new Desk(server, 'dispatch-hub', (l) => logged.push(l))
-  const take = (text: string, more: Partial<Request> = {}) => d.take({ text, say: async (m) => { said.push(m) }, ...more })
-  return { take, sent, said, logged }
+  const take = (text: string, more: Partial<Request> = {}) =>
+    d.take({ text, say: async (m) => { said.push(m) }, show: async (m) => { shown.push(m) }, ...more })
+  return { take, sent, said, shown, logged }
 }
 
-test('a request goes to the dispatcher, then to the agent it picks with its brief: the desk says who took it and why, then the reply', async () => {
+test('a request goes to the dispatcher, then to the agent it picks with its brief: the desk shows who has it and why, then says the reply under its address', async () => {
   const h = desk()
   await h.take('The trip list crashes')
-  expect(h.sent[0]).toMatchObject({ id: 'dispatch-hub', waitS: 60 })
+  expect(h.sent[0]).toMatchObject({ id: 'dispatch-hub', waitS: 0 })
   expect(h.sent[0].text.endsWith('\n\nThe request:\nThe trip list crashes')).toBe(true)
   expect(h.sent[1]).toEqual({ id: 'ios-air', text: `${BRIEF}\nFix the crash in the trip list.\n\nThe request:\nThe trip list crashes`, waitS: 0 })
-  expect(h.said).toEqual(['**ios@air** is on it: it is the iOS app', 'ios did it'])
+  expect(h.shown).toEqual(['Finding the agent for this…', '**ios@air** is on it: it is the iOS app'])
+  expect(h.said).toEqual(['**ios@air**:\n\nios did it'])
+})
+
+test('while they wait the asker is shown for how long the dispatcher has looked and the agent has worked, or waited in its inbox: every ten seconds for a minute, then every minute', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const waits: number[] = []
+    const h = desk(roster, { 'dispatch-hub': (_, read) => read < 2 ? { status: 'running' } : routing['dispatch-hub'](),
+      'ios-air': (_, read) => read < 2 ? { status: 'queued' } : read < 9 ? { status: 'running' } : { reply: 'ios did it' } },
+    (s) => { waits.push(s); vi.advanceTimersByTime(s * 1000) })
+    await h.take('The trip list crashes')
+    expect(h.shown).toEqual(['Finding the agent for this…', 'Finding the agent for this… 10s', 'Finding the agent for this… 20s',
+      '**ios@air** is on it: it is the iOS app',
+      ...['10s', '20s'].map((t) => `**ios@air** is on it: it is the iOS app\nWaiting in its inbox for ${t}`),
+      ...['10s', '20s', '30s', '40s', '50s', '1m', '2m'].map((t) => `**ios@air** is on it: it is the iOS app\nWorking for ${t}`)])
+    expect(waits).toEqual([...Array(10).fill(10), 60])
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('the dispatcher reads the conversation the request came from and who asks; the agent reads the brief, then that conversation and the request', async () => {
@@ -88,16 +108,18 @@ test('a request that starts with an address goes there without the dispatcher, w
   const h = desk()
   await h.take('Web@My-Box: fix the RSS feed', { from: 'dan', before: async () => [{ from: 'alice', text: 'the feed is stale' }] })
   expect(h.sent).toEqual([{ id: 'web-my-box', text: `${SAID}\nalice: the feed is stale\n\nThe request, from dan:\nfix the RSS feed`, waitS: 0 }])
-  expect(h.said).toEqual(['**web@my-box** is on it.', 'web did it'])
+  expect(h.shown).toEqual(['**web@my-box** is on it.'])
+  expect(h.said).toEqual(['**web@my-box**:\n\nweb did it'])
   await h.take('web@my-box, again')
   expect(h.sent.at(-1)).toMatchObject({ id: 'web-my-box', text: 'again' })
 })
 
-test('an agent named while offline is told so and takes the request when it is back', async () => {
-  const h = desk(roster, { 'old-box': () => ({ reply: 'awake now' }) })
+test('an agent named while offline is shown to be, and takes the request when it is back', async () => {
+  const h = desk(roster, { 'old-box': (_, read) => read < 2 ? { status: 'queued' } : read < 3 ? { status: 'running' } : { reply: 'awake now' } })
   await h.take('old@box: wake up')
   expect(h.sent).toEqual([{ id: 'old-box', text: 'wake up', waitS: 0 }])
-  expect(h.said).toEqual(['**old@box** is offline; it takes this when it is back.', 'awake now'])
+  expect(h.shown).toEqual([...Array(3).fill('**old@box** is offline; it takes this when it is back.'), '**old@box** is on it.'])
+  expect(h.said).toEqual(['**old@box**:\n\nawake now'])
 })
 
 test('when no agent takes a request the desk says why and who is online; an unknown address gets the same list', async () => {
@@ -110,7 +132,7 @@ test('when no agent takes a request the desk says why and who is online; an unkn
   await offline.take('crash')
   expect(offline.said).toEqual([`No agent takes this: the dispatcher dispatch@hub is not online.${LIST}`])
   await offline.take('ios@air: crash')
-  expect(offline.said.slice(-2)).toEqual(['**ios@air** is on it.', 'ios did it'])
+  expect(offline.said.at(-1)).toBe('**ios@air**:\n\nios did it')
 
   const unknown = desk()
   await unknown.take('nope@air: do x')
@@ -138,12 +160,17 @@ test('a brief is cut to its start, in half the room at most, and the conversatio
   for (const text of [asked, told]) expect(MAX_TEXT_BYTES - utf8Bytes(text)).toBeLessThan(100)
 })
 
-test('a request is still taken when its conversation cannot be read; a failed turn, an empty request and an error are said, and the error logged', async () => {
+test('a request is still taken when its conversation cannot be read, and answered when what it shows cannot be shown; a failed turn, an empty request and an error are said, and the error logged', async () => {
   const unread = desk()
   await unread.take('go', { from: 'carol', before: async () => { throw new Error('Slack conversations.replies: missing_scope') } })
   expect(unread.sent[0].text.endsWith('\n\nThe request, from carol:\ngo')).toBe(true)
   expect(unread.logged).toEqual(['What was said before a request could not be read: Slack conversations.replies: missing_scope'])
-  expect(unread.said).toEqual(['**ios@air** is on it: it is the iOS app', 'ios did it'])
+  expect(unread.said).toEqual(['**ios@air**:\n\nios did it'])
+
+  const unshown = desk()
+  await unshown.take('crash', { show: async () => { throw new Error('Slack chat.update: ratelimited') } })
+  expect(unshown.logged).toEqual(Array(2).fill('What a request shows was not shown: Slack chat.update: ratelimited'))
+  expect(unshown.said).toEqual(['**ios@air**:\n\nios did it'])
 
   const failed = desk(roster, { ...routing, 'ios-air': () => ({ status: 'failed', error: 'turn timed out' }) })
   await failed.take('crash')
@@ -157,7 +184,7 @@ test('a request is still taken when its conversation cannot be read; a failed tu
   const { server } = fakeServer(roster, routing)
   server.client.list = async () => { throw new Error('fetch failed') }
   const said: string[] = [], logged: string[] = []
-  await new Desk(server, 'dispatch-hub', (l) => logged.push(l)).take({ text: 'crash', say: async (m) => { said.push(m) } })
+  await new Desk(server, 'dispatch-hub', (l) => logged.push(l)).take({ text: 'crash', say: async (m) => { said.push(m) }, show: async () => {} })
   expect(said).toEqual(['Something went wrong: fetch failed'])
   expect(logged).toEqual(['A request was not answered: fetch failed'])
 })

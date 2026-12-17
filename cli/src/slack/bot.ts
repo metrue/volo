@@ -1,5 +1,5 @@
 import type { Desk, Said } from '../dispatch.js'
-import { call, type Post } from './api.js'
+import { call, type Threads } from './api.js'
 
 export type SlackEvent = { type: string; subtype?: string; bot_id?: string; user?: string; text?: string
   channel: string; channel_type?: string; ts: string; thread_ts?: string }
@@ -11,14 +11,18 @@ const WRITTEN = [undefined, 'file_share', 'thread_broadcast', 'bot_message']
 const RECENT = 50, RECENT_S = 86400
 const THREAD = 999
 
-// Slack's way in to the desk: a mention of the bot in a channel, or a direct message to it, is a request, and
-// everything said about it is posted in its thread.
-export const requests = (desk: Desk, slack: Slack, post: Post) => async (e: SlackEvent): Promise<void> => {
+// Slack's way in to the desk: a mention of the bot in a channel, or a direct message to it, is a request. What the
+// desk says about it is posted in its thread, and what the desk shows meanwhile is one message there, gone once the
+// desk is done with the request.
+export const requests = (desk: Desk, slack: Slack, threads: Threads) => async (e: SlackEvent): Promise<void> => {
   if (!WRITTEN.includes(e.subtype) || e.bot_id || !e.user || e.user === slack.botUser) return
   if (e.type !== 'app_mention' && !(e.type === 'message' && e.channel_type === 'im')) return
-  const thread = e.thread_ts ?? e.ts
-  await desk.take({ text: await slack.plain(e.text ?? ''), from: await slack.name(e.user),
-    say: (markdown) => post(e.channel, thread, markdown), before: () => slack.before(e) })
+  const { say, show, clear } = threads(e.channel, e.thread_ts ?? e.ts)
+  try {
+    await desk.take({ text: await slack.plain(e.text ?? ''), from: await slack.name(e.user), say, show, before: () => slack.before(e) })
+  } finally {
+    await clear()
+  }
 }
 
 // What the bot reads from Slack: who people are, and what was said before a request.
