@@ -59,7 +59,7 @@ export function agents({ root, env, volo }: ReturnType<typeof scratch>, harness:
     // A room waits only for agents that are online, and "agent:" is printed before the worker has connected.
     async up(name: string, command = harness, cwd = folder(name)): Promise<ChildProcess> {
       mkdirSync(cwd, { recursive: true })
-      const child = spawn(process.execPath, [cli, 'up', command, '--watch', '--name', name, '--machine', 'live', '--cwd', cwd, '--no-open'],
+      const child = spawn(process.execPath, [cli, 'up', command, '--watch', '--name', name, '--machine', 'live', '--cwd', cwd],
         { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
       running.push(child)
       logs[name] = ''

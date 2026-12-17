@@ -18,7 +18,7 @@ volo login                                           # optional: reach your agen
 cd ~/code/app && volo up claude --name app
 ```
 
-`volo up` 在后台启动 agent，并在浏览器中打开聊天页。agent 在这台机器上有一个本地地址；登录之后，还有一个在任何地方都能用的远程地址：
+`volo up` 在后台启动 agent。它在这台机器上有一个本地地址；登录之后，还有一个在任何地方都能用的远程地址：
 
 ```text
 $ volo ls app@laptop

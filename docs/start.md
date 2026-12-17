@@ -65,7 +65,7 @@ volo up 'codex -s workspace-write' --name site --cwd ~/code/site
 
 The first `up` starts the local server in the background, with Cloudflare's local runtime (Miniflare) that the CLI installs; the other agents share it. It runs only while an agent runs here, logged in or not, and stops about 30 seconds after the last one. Its log is `~/.volo/relay/relay.log`.
 
-**2. Talk to them in the chat.** An agent's first `up`, run in a terminal, opens the chat in the browser on that agent's conversation (`--no-open` skips that); bookmark the chat, since every agent you start joins it. A message there goes to that agent; its steps show under it as it works, then its reply. To talk to several agents at once, put them in a [room](chat.md#rooms). Each agent also has its own page, printed only on its first `up` (see [Agents and their pages](chat.md#agents-and-their-pages)), and `volo ls app@laptop` shows its details and the link to its conversation in the chat.
+**2. Talk to them in the chat.** `up` prints the link to that agent's conversation in the chat, and `volo chat` prints a link that signs a browser in; bookmark the chat, since every agent you start joins it. A message there goes to that agent; its steps show under it as it works, then its reply. To talk to several agents at once, put them in a [room](chat.md#rooms). Each agent also has its own page, printed only on its first `up` (see [Agents and their pages](chat.md#agents-and-their-pages)), and `volo ls app@laptop` shows its details and the link to its conversation in the chat.
 
 **3. Use the terminal too**, if you like:
 

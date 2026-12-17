@@ -10,7 +10,7 @@ import { home } from '../state/files.js'
 import { processes } from '../worker/turn.js'
 import { serve } from '../worker/worker.js'
 import { VERSION } from '../version.js'
-import { chatLink, onPath, openUrl, parseOptions, Refusal, UsageError, type Io } from './command.js'
+import { chatLink, onPath, parseOptions, Refusal, UsageError, type Io } from './command.js'
 import { enrol, links, serving, unserved } from './links.js'
 import { agentNameFor, addressOf } from './names.js'
 import { startDetached } from './detach.js'
@@ -21,8 +21,9 @@ const MAX_TURN_TIMEOUT_MIN = 1440
 
 export const OPTIONS = {
   name: { type: 'string' }, machine: { type: 'string' }, cwd: { type: 'string' },
-  detach: { type: 'boolean', short: 'd' }, watch: { type: 'boolean' }, 'turn-timeout': { type: 'string' }, 'no-open': { type: 'boolean' },
-  new: { type: 'boolean' },
+  detach: { type: 'boolean', short: 'd' }, watch: { type: 'boolean' }, 'turn-timeout': { type: 'string' }, new: { type: 'boolean' },
+  // Ignored: up no longer opens a browser, and scripts and older workers still pass it.
+  'no-open': { type: 'boolean' },
 } as const
 const NO_COMMAND = "Name the harness command: volo up claude, or with its options in quotes: volo up 'claude --model opus'"
 
@@ -115,12 +116,6 @@ export async function up(argv: string[], io: Io): Promise<number> {
     }
     io.stdout('this agent in the chat:\n')
     for (const e of enrolled) io.stdout(`  ${`${e.address.name}:`.padEnd(8)}${chatLink(e.address.url, e.reg.id)}\n`)
-    const firstUrl = enrolled.find((e) => e.reg.url)?.reg.url
-    if (firstUrl && io.isTTY && !values['no-open']) {
-      const owned = enrolled.find((e) => !e.unreachable && e.address.owner)
-      const signin = owned && await owned.client.chat(owned.address.owner!, AbortSignal.timeout(5000)).then((r) => r.url, () => undefined)
-      openUrl(io, signin ? `${signin}#${owned.reg.id}` : firstUrl)
-    }
     const advice = await login
     if (advice) io.stderr(`${advice}\n`)
     const { served, problems } = serving(io, enrolled, refused)
