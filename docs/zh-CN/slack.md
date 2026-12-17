@@ -96,3 +96,54 @@ bot 凭借 `channels:history`、`groups:history`、`mpim:history` 和 `im:histor
 ## 谁能做什么
 
 任何能在 bot 所在频道里提到它、或能给它发私信的人，都能让该 server 上任何在线的 agent 运行一轮，使用的是那个 agent 的 [harness 命令](harness.md#the-harness-command)及其权限。只把 bot 邀请到每个人都可以这样做、而且其中的发言可以交给 agent 的地方：bot 在请求之前读到的内容会发送给调度员和接手请求的 agent，并像任何消息一样保存在它们在 server 上的对话里。在 bot 发过言的帖子里，每条消息都是如此：无论是不是请求，它都会连同之前的帖子内容一起交给调度员。见[安全模型](security.md#security-model)。
+
+## 放在 server 旁边
+
+`volo slack` 是第二个进程，跑在 `volo serve` 旁边，在一台已经登录该 server 的机器上。一个进程就够了。Slack 把每条消息只交给一个 app 所持连接中的一个，所以用同一个 app token 的第二个进程会分走其中一部分。
+
+server 自己的本机地址不能用来登录。`volo login --host` 会拒绝 `volo serve` 所用端口上的 `http://127.0.0.1`，因为那是这台机器自己的 server。登录其他机器用来访问的地址：
+
+```sh
+volo login --host https://agents.example.com
+volo slack --dispatcher dispatch@hub --server https://agents.example.com
+```
+
+自己签发的证书会报 `DEPTH_ZERO_SELF_SIGNED_CERT`，直到 `NODE_EXTRA_CA_CERTS` 指向它：在 `volo login` 之前执行 `export NODE_EXTRA_CA_CERTS=/path/to/server.crt`。这个变量在进程启动时读取，所以更早打开的 shell 仍然会失败。把同一行 export 放到新 shell 能读到的地方，并在运行 `volo` 的那个 shell 里 source 它。
+
+这个进程在启动时读取 `SLACK_APP_TOKEN` 和 `SLACK_BOT_TOKEN`。其中一个换了之后，用新的重新启动它。
+
+调度员是一个你留着运行的 agent。不带 `--watch` 的 `volo up` 会在后台启动它。如果 server 的数据文件夹撑不过一次重启，比如没有挂载卷的容器，重启就会忘掉这些 agent，直到每台机器重新执行 `volo up`，调度员也一样。调度员不在线时，一条没有写出地址的请求会得到原因，以及当前谁在线。
+
+## 第一个下午
+
+两个人共用 `https://agents.example.com`。一个 agent 是 `ios@air`，`--about` 为 “The iOS app, in SwiftUI”。另一个是 `web@laptop`，`--about` 为 “The marketing site”。调度员是 `dispatch@hub`。
+
+在 `#ship` 里，bot 被邀请进来之后：
+
+```text
+@volo the empty state on the home screen still says hello
+```
+
+这时还没有任何消息发出。在帖子下方，bot 的状态说明谁接手了这条请求：
+
+```text
+volo has ios@air working on it for 40s
+```
+
+这一轮结束时，状态消失，回复发在帖子里，在 `ios@air` 下面。
+
+之后在这个帖子里发消息，不必再提到 bot：
+
+```text
+leave the iOS app, change the headline on the site
+```
+
+它会交给调度员。调度员读这个帖子，包括上一次是谁接手的，这次选 `web@laptop`，因为这个请求是关于网站的。帖子里的一句“谢谢”也会交给调度员，但不会得到回答。
+
+提到 bot 并写出地址，就跳过调度员。那个 agent 收到对话和请求，没有简报：
+
+```text
+@volo web@laptop: change the headline on the site
+```
+
+给 bot 发私信也是这样，之后在那里发消息不需要再提及。
