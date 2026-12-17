@@ -33,12 +33,12 @@ const lines = async (r: Request) => (await r.before!()).map((s) => `${s.from}: $
 
 // The desk keeps each request it is handed, shows that it has it and says one thing back, unless take does otherwise.
 function slack(answers?: Parameters<typeof api>[0], take = async (r: Request) => { await r.show('on it'); await r.say(`took: ${r.text}`) }) {
-  const a = api(answers), taken: Request[] = [], posts: Array<{ channel: string; thread: string; text: string }> = [], working: string[] = []
+  const a = api(answers), taken: Request[] = [], posts: Array<{ channel: string; thread: string; text: string }> = [], statuses: string[] = []
   const desk = { take: async (r: Request) => { taken.push(r); await take(r) } }
   const request = requests(desk as unknown as Desk, new Slack(a.fetcher, 'xoxb-1', BOT), (channel, thread) => ({
-    say: async (text) => { posts.push({ channel, thread, text }) }, show: async (text) => { working.push(`${thread}: ${text}`) },
-    clear: async () => { working.push(`${thread}: cleared`) } }))
-  return { ...a, request, taken, posts, working }
+    say: async (text) => { posts.push({ channel, thread, text }) }, show: async (text) => { statuses.push(`${thread}: ${text}`) },
+    clear: async () => { statuses.push(`${thread}: cleared`) } }))
+  return { ...a, request, taken, posts, statuses }
 }
 
 test('a mention is a request without its mention, from whoever wrote it; what is said is posted in its thread', async () => {
@@ -56,10 +56,10 @@ test('a mention is a request without its mention, from whoever wrote it; what is
 test('what the desk shows while it has a request is cleared once it is done with it, however that ended', async () => {
   const h = slack()
   await h.request(mention('The trip list crashes'))
-  expect(h.working).toEqual(['100.5: on it', '100.5: cleared'])
+  expect(h.statuses).toEqual(['100.5: on it', '100.5: cleared'])
   const failing = slack(undefined, async (r) => { await r.show('on it'); throw new Error('the desk broke') })
   await expect(failing.request(mention('again', { ts: '200.1' }))).rejects.toThrow('the desk broke')
-  expect(failing.working).toEqual(['200.1: on it', '200.1: cleared'])
+  expect(failing.statuses).toEqual(['200.1: on it', '200.1: cleared'])
 })
 
 test('a direct message is a request too, with a file or not; the bot\'s own messages, other bots, edits and channel chatter are not', async () => {
@@ -127,35 +127,33 @@ test('a long reply is posted in parts split at lines, each as a markdown block',
     ['C1', '1.1', 'false', [{ type: 'markdown', text: 'a'.repeat(6000) }]], ['C1', '1.1', 'false', [{ type: 'markdown', text: 'b'.repeat(6000) }]]])
 })
 
-test('the working message is one message in the thread: posted, edited when what it shows changes, and deleted when cleared', async () => {
-  const h = api({ 'chat.postMessage': () => ({ ts: '1.2' }) })
+test('what is shown is the bot\'s status in the thread, set again each time, and cleared with an empty one once it was set', async () => {
+  const h = api()
   const thread = threads(h.fetcher, 'xoxb-1', () => {})('C1', '1.1')
-  await thread.show('Finding the agent for this…')
-  await thread.show('**ios@air** is on it.')
-  await thread.show('**ios@air** is on it.')
+  await thread.clear()
+  await thread.show('is finding the agent for this…')
+  await thread.show('has ios@air on it')
+  await thread.show('has ios@air on it')
   await thread.say('**ios@air**:\n\ndone')
   await thread.clear()
-  const markdown = (text: string) => JSON.stringify([{ type: 'markdown', text }])
-  expect(h.calls.map((c) => [c.method, c.args])).toEqual([
-    ['chat.postMessage', { channel: 'C1', thread_ts: '1.1', unfurl_links: 'false', text: 'Finding the agent for this…', blocks: markdown('Finding the agent for this…') }],
-    ['chat.update', { channel: 'C1', ts: '1.2', text: '**ios@air** is on it.', blocks: markdown('**ios@air** is on it.') }],
-    ['chat.postMessage', expect.objectContaining({ thread_ts: '1.1', text: '**ios@air**:\n\ndone' })],
-    ['chat.delete', { channel: 'C1', ts: '1.2' }]])
+  const status = (text: string) => ['assistant.threads.setStatus', { channel_id: 'C1', thread_ts: '1.1', status: text }]
+  expect(h.calls.map((c) => [c.method, c.args])).toEqual([status('is finding the agent for this…'), status('has ios@air on it'), status('has ios@air on it'),
+    ['chat.postMessage', expect.objectContaining({ thread_ts: '1.1', text: '**ios@air**:\n\ndone' })], status('')])
 })
 
-test('a working message Slack refuses is tried again the next time, and one it will not delete is logged', async () => {
+test('a status Slack refuses is not shown, and one it will not clear is logged', async () => {
   let refuse = true
   const logged: string[] = []
-  const h = api({ 'chat.postMessage': () => refuse ? { ok: false, error: 'ratelimited' } : { ts: '1.2' },
-    'chat.update': () => ({ ok: false, error: 'edit_window_closed' }), 'chat.delete': () => ({ ok: false, error: 'message_not_found' }) })
+  const h = api({ 'assistant.threads.setStatus': () => refuse ? { ok: false, error: 'no_permission' } : {} })
   const thread = threads(h.fetcher, 'xoxb-1', (l) => logged.push(l))('C1', '1.1')
-  await expect(thread.show('on it')).rejects.toThrow('Slack chat.postMessage: ratelimited')
-  refuse = false
-  await thread.show('on it')
-  await expect(thread.show('on it\nWorking for 10s')).rejects.toThrow('Slack chat.update: edit_window_closed')
+  await expect(thread.show('has ios@air on it')).rejects.toThrow('Slack assistant.threads.setStatus: no_permission')
   await thread.clear()
-  expect(h.calls.map((c) => c.method)).toEqual(['chat.postMessage', 'chat.postMessage', 'chat.update', 'chat.delete'])
-  expect(logged).toEqual(['A working message was not removed: Slack chat.delete: message_not_found'])
+  expect(h.calls).toHaveLength(1)
+  refuse = false
+  await thread.show('has ios@air on it')
+  refuse = true
+  await thread.clear()
+  expect(logged).toEqual(['A status was not cleared: Slack assistant.threads.setStatus: no_permission'])
 })
 
 // A Socket Mode socket that the test drives: it opens at once and records what the bot sends.
