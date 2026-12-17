@@ -67,7 +67,7 @@ export const USAGE = `usage: volo <command>
   send <room> <text> [--no-wait] [--json]  write to a room as its captain, and print what the agents answer
   chat                    print one-time links that sign a browser in to the chat
   slack --dispatcher <name@machine> [--server <server>]  answer Slack: each request goes to the agent it starts
-     with, the one already answering in its thread, or the one the dispatcher agent picks; the reply is posted in the
+     with, or the one the dispatcher agent picks and briefs from what was said before it; the reply is posted in the
      thread. It reads SLACK_APP_TOKEN and SLACK_BOT_TOKEN, and serves the first login, or the server named
   serve [--port <port>]   run the local server in the foreground (up starts it on its own)
   serve --url <https url> --data <folder> [--port <port>]  run a server for the machines on your network: they log

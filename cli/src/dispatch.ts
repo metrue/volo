@@ -1,50 +1,48 @@
 import { basename } from 'node:path'
+import { parseEvent } from './adapters/progress.js'
 import { agentIdentity } from './protocol/identity.js'
-import { MAX_TEXT_BYTES, utf8Bytes } from './protocol/limits.js'
+import { fit, MAX_TEXT_BYTES, utf8Bytes } from './protocol/limits.js'
 import type { AgentStatus } from './protocol/types.js'
 import { settled } from './servers/client.js'
 import type { OwnedServer } from './commands/command.js'
 
-// A request as its way in hands it over. conversation names the one it belongs to: a Slack thread, say. say takes what
-// the asker should read, in markdown. before gives what was said before the request, oldest first: all of it, or only
-// what came after an earlier request's mark, which the agent answering already has.
-export type Request = { conversation: string; text: string; say: (markdown: string) => Promise<void>
-  from?: string; mark?: string; before?: (after?: string) => Promise<string> }
+// A request as its way in hands it over. say takes what the asker should read, in markdown. before gives the
+// conversation the request came from, oldest first: a Slack thread, say.
+export type Said = { from: string; text: string }
+export type Request = { text: string; say: (markdown: string) => Promise<void>; from?: string; before?: () => Promise<Said[]> }
 
-const ASK = 'You route requests to agents. Choose the one agent below whose work this request is, from what each is for, ' +
-  'the folder it works in and what was said before the request. Answer with one line of JSON and nothing else: ' +
-  '{"agent":"<its id>","why":"<a short reason>"}, or {"agent":null,"why":"<why none fits>"} when none does. ' +
-  'Do not do the request yourself.'
-const CONVERSATIONS = 1000
-// What was said before a request is cut to its latest part, so that it fits a message with room for the request.
-const BEFORE_BYTES = 16384
+const ASK = 'You are the dispatcher: you read a request and the conversation it came from, and hand it to the one agent ' +
+  'below whose work it is, going by what each is for and the folder it works in. Answer with one line of JSON, ' +
+  '{"agent":"<its id>","why":"<a short reason>"}, or {"agent":null,"why":"<why none fits>"} when none does. Under that ' +
+  'line, write the brief for the agent: what to do, what was decided, and what else in the conversation matters to it. ' +
+  'The agent reads your brief, then the conversation and the request. When the conversation shows an agent already at ' +
+  'work on this, keep it with that agent unless the request is for another, and brief it on what is new. Do not do ' +
+  'the request yourself.'
+const BRIEF = 'The dispatcher\'s brief of what was said before this request:', SAID = 'What was said before this request, oldest first:',
+  LEFT_OUT = '(earlier messages left out)'
 
-// Where requests come in for the agents of one server, whatever brought them: Slack is one way in. A request goes to
-// the agent its text starts with, else to the one already answering in its conversation, else to the one the
-// dispatcher picks. The dispatcher and the agent are told what was said before it and who asks. The asker is told who
-// took it and why, then the reply.
+// Where requests come in for the agents of one server, whatever brought them: Slack is one way in. A request that
+// starts with an agent's address goes there. Any other goes to the dispatcher first, and then to the agent the
+// dispatcher picks, with the dispatcher's brief. Both are sent the conversation the request came from: a brief is one
+// reading of it, and the agent acts on what was said. The asker is told who took it and why, then the reply. A later
+// request is dispatched the same way: its conversation shows who took the earlier ones.
 export class Desk {
-  // Which agent answers in each conversation, so it stays in one agent's session, and the mark of the last request it
-  // took there: the latest conversations, while this runs.
-  private answering = new Map<string, { id: string; mark?: string }>()
-
   constructor(private server: OwnedServer, private dispatcher: string, private log: (line: string) => void) {}
 
   async take(r: Request): Promise<void> {
-    const { conversation, say } = r
+    const { say } = r
     try {
       if (!r.text.trim()) return await say('Tell me what to do, and I find the agent for it. Start with an address, like `app@laptop`, to choose it yourself.')
       const { client, owner, name } = this.server
       const all = await client.list(owner)
-      const named = addressed(r.text), last = this.answering.get(conversation)
-      const known = all.find((a) => a.id === (named?.id ?? last?.id))
+      const named = addressed(r.text), known = named && all.find((a) => a.id === named.id)
       if (named && !known) return await say(`No agent is called ${named.address} on ${name}.${this.online(all)}`)
-      const before = await this.before(r, known && known.id === last?.id ? last.mark : undefined)
-      const picked = known ? { agent: known, why: '' } : await pick(this.server, this.dispatcher, all, (ask) => message(ask, r.text, r.from, before))
+      const said = await this.before(r)
+      const picked: Picked = known ? { agent: known, why: '' }
+        : await pick(this.server, this.dispatcher, all, (ask) => message(ask, r.text, r.from, said))
       if (!picked.agent) return await say(`No agent takes this: ${picked.why}.${this.online(all)}`)
-      const { agent, why } = picked
-      const sent = await client.send(owner, agent.id, message('', named?.text ?? r.text, r.from, before), 0)
-      this.remember(conversation, { id: agent.id, mark: r.mark })
+      const { agent, why, brief } = picked
+      const sent = await client.send(owner, agent.id, message('', named?.text ?? r.text, r.from, said, brief), 0)
       await say(agent.online ? `**${agent.address}** is on it${why ? `: ${why}` : '.'}`
         : `**${agent.address}** is offline; it takes this when it is back.`)
       const done = await settled(client, owner, agent.id, sent)
@@ -55,18 +53,12 @@ export class Desk {
     }
   }
 
-  // A request is still taken when what was said before it cannot be read: the agent can ask.
-  private async before(r: Request, after: string | undefined): Promise<string> {
-    return await r.before?.(after).catch((err: unknown) => {
+  // A request is still taken when the conversation it came from cannot be read: the agent can ask.
+  private async before(r: Request): Promise<Said[]> {
+    return await r.before?.().catch((err: unknown) => {
       this.log(`What was said before a request could not be read: ${(err as Error).message}`)
-      return ''
-    }) ?? ''
-  }
-
-  private remember(conversation: string, answering: { id: string; mark?: string }) {
-    this.answering.delete(conversation)
-    this.answering.set(conversation, answering)
-    if (this.answering.size > CONVERSATIONS) this.answering.delete(this.answering.keys().next().value!)
+      return []
+    }) ?? []
   }
 
   private online(all: AgentStatus[]): string {
@@ -78,10 +70,12 @@ export class Desk {
 
 const candidates = (all: AgentStatus[], dispatcher: string) => all.filter((a) => a.online && a.id !== dispatcher)
 
-// The dispatcher is an agent like any other: it is asked which of the agents online should take the request, and its
-// answer, with its reason, stays in its conversation. When it picks no one, or cannot be asked, why says so.
-// request is given what the dispatcher is asked, and answers the whole message: that, then the request.
-export async function pick(server: OwnedServer, dispatcher: string, all: AgentStatus[], request: (ask: string) => string): Promise<{ agent: AgentStatus | null; why: string }> {
+type Picked = { agent: AgentStatus | null; why: string; brief?: string }
+
+// The dispatcher is an agent like any other: it is asked which of the agents online should take the request and what
+// that agent needs to know, and its answer stays in its conversation. When it picks no one, or cannot be asked, why
+// says so. request is given what the dispatcher is asked, and answers the whole message: that, then the request.
+export async function pick(server: OwnedServer, dispatcher: string, all: AgentStatus[], request: (ask: string) => string): Promise<Picked> {
   const roster = candidates(all, dispatcher)
   if (!roster.length) return { agent: null, why: 'no agent is online' }
   const asks = all.find((a) => a.id === dispatcher), name = asks?.address ?? dispatcher
@@ -90,37 +84,39 @@ export async function pick(server: OwnedServer, dispatcher: string, all: AgentSt
   const asked = await settled(server.client, server.owner, dispatcher, await server.client.send(server.owner, dispatcher,
     request(`${ASK}\n\nAgents:\n${JSON.stringify(agents)}\n\n`), 60))
   if (asked.status === 'failed') return { agent: null, why: `the dispatcher ${name} failed: ${asked.error ?? 'failed'}` }
-  const answer = lastAnswer(asked.reply ?? '')
+  const answer = answered(asked.reply ?? '')
   const agent = roster.find((a) => a.id === answer?.agent) ?? null
   const why = typeof answer?.why === 'string' ? answer.why.trim().replace(/[.!]+$/, '') : ''
-  return { agent, why: why || (agent ? '' : 'the dispatcher named no agent online') }
+  return agent ? { agent, why, brief: answer?.brief } : { agent, why: why || 'the dispatcher named no agent online' }
 }
 
-function lastAnswer(reply: string): { agent?: unknown; why?: unknown } | undefined {
-  for (const raw of (reply.match(/\{[^{}]*\}/g) ?? []).reverse()) {
-    try {
-      const j = JSON.parse(raw) as { agent?: unknown; why?: unknown }
-      if ('agent' in j) return j
-    } catch { /* not the answer */ }
+// The dispatcher's answer: the first line that holds {"agent": …}, and the brief under it.
+function answered(reply: string): { agent?: unknown; why?: unknown; brief: string } | undefined {
+  const lines = reply.split('\n')
+  for (const [i, line] of lines.entries()) {
+    for (const raw of line.match(/\{[^{}]*\}/g) ?? []) {
+      const j = parseEvent(raw)
+      if (j && 'agent' in j) return { ...j, brief: lines.slice(i + 1).join('\n').trim() }
+    }
   }
   return undefined
 }
 
-// One message, starting with ask, with the request as an agent reads it: what was said before it, when anything was,
-// cut to what the message has room for, and who asks, when that is known. A request alone is sent as it is.
-function message(ask: string, text: string, from: string | undefined, before: string): string {
-  const framed = (said: string) => ask + (said ? `What was said before this request, oldest first:\n${said}\n\n` : '') +
-    (said || from || ask ? `The request${from ? `, from ${from}` : ''}:\n` : '') + text
-  return framed(latest(before, Math.min(BEFORE_BYTES, MAX_TEXT_BYTES - utf8Bytes(framed('x')))))
+// One message: ask, the dispatcher's brief when there is one, the conversation the request came from, then the request
+// and who asks, when that is known. Where the message has no room for all of it, the brief is cut to its start, in at
+// most half the room, and the conversation to its latest messages. A request alone is sent as it is.
+function message(ask: string, text: string, from: string | undefined, said: Said[], brief = ''): string {
+  const request = (said.length || brief || from || ask ? `The request${from ? `, from ${from}` : ''}:\n` : '') + text
+  const room = MAX_TEXT_BYTES - utf8Bytes(`${ask}${BRIEF}\n\n\n${SAID}\n${LEFT_OUT}\n\n\n${request}`)
+  const start = fit(brief, room / 2), lines = latest(said.map((s) => `${s.from}: ${s.text}`), room - utf8Bytes(start))
+  return ask + (start ? `${BRIEF}\n${start}\n\n` : '') + (lines ? `${SAID}\n${lines}\n\n` : '') + request
 }
 
-// The end of what was said, from the start of a line, in at most this many bytes of UTF-8.
-function latest(said: string, bytes: number): string {
-  if (utf8Bytes(said) <= bytes) return said
-  const note = '(earlier messages left out)\n'
-  let rest = said
-  while (rest && utf8Bytes(note + rest) > bytes) rest = rest.slice(Math.ceil((utf8Bytes(note + rest) - bytes) / 3))
-  return rest && note + rest.slice(rest.indexOf('\n') + 1)
+// The latest messages that fit in this many bytes together, each whole, under a note when earlier ones are left out.
+function latest(messages: string[], bytes: number): string {
+  let first = messages.length
+  while (first > 0 && (bytes -= utf8Bytes(messages[first - 1]) + 1) >= 0) first--
+  return [...(first ? [LEFT_OUT] : []), ...messages.slice(first)].join('\n')
 }
 
 function addressed(text: string): { id: string; address: string; text: string } | undefined {

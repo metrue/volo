@@ -19,7 +19,7 @@
 | `volo room turns <room> <n>` | 设置你发出一条消息后 agent 们最多可进行多少轮；`none` 表示不设上限。 |
 | `volo send <room> <text> [--json]` | 以队长的身份向房间发言，并打印每个 agent 的发言，直到房间安静下来。`--no-wait` 立刻返回。`--json` 在房间安静或暂停后打印所有发言，以及离线或这一轮失败的 agent。 |
 | `volo chat` | 为每个 server 打印一个一次性链接，让浏览器登录[聊天页](chat.md#one-chat-for-all-agents)。 |
-| `volo slack --dispatcher <name@machine> [--server <server>]` | 为本机登录的第一个 server（或 `--server` 指明的那个）上的 agent 应答 Slack，直到按 Ctrl-C：请求交给它开头写明的 agent、已在该帖子里回复的 agent，或调度员选出的 agent，回复发在帖子里。它读取 `SLACK_APP_TOKEN` 和 `SLACK_BOT_TOKEN`；见 [Slack](slack.md#slack)。 |
+| `volo slack --dispatcher <name@machine> [--server <server>]` | 为本机登录的第一个 server（或 `--server` 指明的那个）上的 agent 应答 Slack，直到按 Ctrl-C：请求交给它开头写明的 agent，或调度员根据之前说过的话选出并为之写简报的 agent，回复发在帖子里。它读取 `SLACK_APP_TOKEN` 和 `SLACK_BOT_TOKEN`；见 [Slack](slack.md#slack)。 |
 | `volo serve [--port <port>]` | 在前台运行本地 server。`up` 会自行在后台启动它。 |
 | `volo serve --url <https url> --data <folder> [--port <port>] [--http]` | 在本机运行 server，供同一网络中的机器使用，无需 Cloudflare 账号。它的状态和 owner token 保存在该文件夹中。在这里和 `login` 上都加 `--http` 时，地址可以是明文 http，仅用于你信任的私有网络（[你自己的 server](remote.md#your-own-server)）。 |
 | `volo update` | 当 volo 是用 `install.sh` 或 `npm install -g` 安装时，安装最新版本，然后像 `volo doctor --fix` 那样，用新版本重新启动本机正在运行的 agent。 |

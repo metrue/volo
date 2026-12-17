@@ -5,7 +5,7 @@ import { oneLine } from '../adapters/progress.js'
 import { isPermanent, ServerError, type ServerClient } from '../servers/client.js'
 import type { Connection, Hears } from '../servers/connection.js'
 import type { AgentState } from '../state/agents.js'
-import { MAX_TEXT_BYTES, PROGRESS_LINES_PER_FRAME, utf8Bytes } from '../protocol/limits.js'
+import { fit, MAX_TEXT_BYTES, PROGRESS_LINES_PER_FRAME, utf8Bytes } from '../protocol/limits.js'
 import type { CopyBody, Message, ReplyBody } from '../protocol/types.js'
 import { Mirror } from './mirror.js'
 import { clock, type Event, type Open } from './turn.js'
@@ -276,9 +276,4 @@ function progressSender(target: Target, signal: AbortSignal, log: (line: string)
     push(line: string) { pending.push(line); draining ??= drain().finally(() => { draining = undefined }) },
     close: async () => { await draining },
   }
-}
-
-// The longest start of text that is at most bytes long in UTF-8, never splitting a character.
-function fit(text: string, bytes: number): string {
-  return new TextDecoder().decode(new TextEncoder().encode(text).subarray(0, bytes), { stream: true })
 }

@@ -29,6 +29,8 @@ function api(answers: Record<string, (args: Record<string, string>) => unknown> 
   return { fetcher, calls, of: (method: string) => calls.filter((c) => c.method === method).map((c) => c.args) }
 }
 
+const lines = async (r: Request) => (await r.before!()).map((s) => `${s.from}: ${s.text}`).join('\n')
+
 // The desk keeps each request it is handed, and says one thing back.
 function slack(answers?: Parameters<typeof api>[0]) {
   const a = api(answers), taken: Request[] = [], posts: Array<{ channel: string; thread: string; text: string }> = []
@@ -37,15 +39,13 @@ function slack(answers?: Parameters<typeof api>[0]) {
   return { ...a, request, taken, posts }
 }
 
-test('a mention is a request without its mention, from whoever wrote it; its thread is the conversation, where what is said is posted', async () => {
+test('a mention is a request without its mention, from whoever wrote it; what is said is posted in its thread', async () => {
   const h = slack()
   await h.request(mention('The trip list crashes'))
   await h.request(mention('and the map too', { ts: '100.9', thread_ts: '100.5', user: 'UBOB' }))
   await h.request(mention('something else', { ts: '200.1', user: 'UNOBODY' }))
-  expect(h.taken.map(({ conversation, text, from, mark }) => ({ conversation, text, from, mark }))).toEqual([
-    { conversation: 'C1:100.5', text: 'The trip list crashes', from: 'alice', mark: '100.5' },
-    { conversation: 'C1:100.5', text: 'and the map too', from: 'Bob B', mark: '100.9' },
-    { conversation: 'C1:200.1', text: 'something else', from: 'UNOBODY', mark: '200.1' }])
+  expect(h.taken.map(({ text, from }) => ({ text, from }))).toEqual([{ text: 'The trip list crashes', from: 'alice' },
+    { text: 'and the map too', from: 'Bob B' }, { text: 'something else', from: 'UNOBODY' }])
   expect(h.posts).toEqual([{ channel: 'C1', thread: '100.5', text: 'took: The trip list crashes' }, { channel: 'C1', thread: '100.5', text: 'took: and the map too' },
     { channel: 'C1', thread: '200.1', text: 'took: something else' }])
   expect(h.of('users.info')).toEqual([{ user: 'UALICE' }, { user: 'UBOB' }, { user: 'UNOBODY' }])
@@ -56,13 +56,13 @@ test('a direct message is a request too, with a file or not; the bot\'s own mess
   const dm = (more: Partial<SlackEvent>): SlackEvent => ({ type: 'message', channel_type: 'im', user: 'UALICE', text: 'ship it', channel: 'D1', ts: '3.1', ...more })
   await h.request(dm({}))
   await h.request(dm({ subtype: 'file_share', ts: '3.2' }))
-  expect(h.taken.map((r) => [r.conversation, r.text])).toEqual([['D1:3.1', 'ship it'], ['D1:3.2', 'ship it']])
+  expect(h.posts.map((p) => [p.channel, p.thread, p.text])).toEqual([['D1', '3.1', 'took: ship it'], ['D1', '3.2', 'took: ship it']])
   for (const e of [mention('x', { user: BOT }), mention('x', { bot_id: 'B1' }), mention('x', { subtype: 'message_changed' }), mention('x', { user: undefined }),
     dm({ channel_type: 'channel' }), dm({ subtype: 'message_deleted' })]) await h.request(e)
   expect(h.taken).toHaveLength(2)
 })
 
-test('before a request in a thread comes the thread up to it, each message under its writer\'s name; a follow-up brings what people said since', async () => {
+test('before a request in a thread comes the thread up to it, each message under its writer\'s name, the bot\'s own posts too', async () => {
   const thread = [{ ts: '100.1', user: 'UALICE', text: 'the trip list shows miles' }, { ts: '100.2', user: 'UBOB', text: '<@UALICE> it should be km &amp; <https://x.test/spec|the spec> says so' },
     { ts: '100.3', user: 'UBOB', subtype: 'channel_join', text: 'joined' }, { ts: '100.4', user: 'UALICE', text: '' },
     { ts: '100.5', user: 'UALICE', text: `<@${BOT}> do it` }, { ts: '100.6', user: BOT, bot_id: 'B0', text: 'took: do it' },
@@ -70,10 +70,9 @@ test('before a request in a thread comes the thread up to it, each message under
     { ts: '100.9', user: 'UALICE', text: `<@${BOT}> and that` }, { ts: '101.0', user: 'UBOB', text: 'later' }]
   const h = slack({ 'conversations.replies': () => ({ messages: thread }) })
   await h.request(mention('do it', { ts: '100.5', thread_ts: '100.1' }))
-  expect(await h.taken[0].before!()).toBe('alice: the trip list shows miles\nBob B: @alice it should be km & https://x.test/spec says so')
+  expect(await lines(h.taken[0])).toBe('alice: the trip list shows miles\nBob B: @alice it should be km & https://x.test/spec says so')
   await h.request(mention('and that', { ts: '100.9', thread_ts: '100.1' }))
-  expect(await h.taken[1].before!('100.5')).toBe('ci: build failed\nBob B: also the map')
-  expect(await h.taken[1].before!()).toBe('alice: the trip list shows miles\nBob B: @alice it should be km & https://x.test/spec says so\n' +
+  expect(await lines(h.taken[1])).toBe('alice: the trip list shows miles\nBob B: @alice it should be km & https://x.test/spec says so\n' +
     'alice: do it\nvolo: took: do it\nci: build failed\nBob B: also the map')
   expect(h.of('conversations.replies')[0]).toEqual({ channel: 'C1', latest: '100.5', ts: '100.1', limit: '999' })
   expect(h.calls.every((c) => c.token === 'Bearer xoxb-1')).toBe(true)
@@ -82,7 +81,7 @@ test('before a request in a thread comes the thread up to it, each message under
 test('before a request that starts a thread comes the channel\'s last day, at most 50 messages, oldest first', async () => {
   const h = slack({ 'conversations.history': () => ({ messages: [{ ts: '99000.2', user: 'UBOB', text: 'second' }, { ts: '99000.1', user: 'UALICE', text: 'first' }] }) })
   await h.request(mention('do what we said', { ts: '100000.5' }))
-  expect(await h.taken[0].before!()).toBe('alice: first\nBob B: second')
+  expect(await lines(h.taken[0])).toBe('alice: first\nBob B: second')
   expect(h.of('conversations.history')).toEqual([{ channel: 'C1', latest: '100000.5', oldest: '13600.5', limit: '50' }])
 })
 
