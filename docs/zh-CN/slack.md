@@ -99,27 +99,24 @@ bot 凭借 `channels:history`、`groups:history`、`mpim:history` 和 `im:histor
 
 ## 放在 server 旁边
 
-`volo slack` 是第二个进程，跑在 `volo serve` 旁边，在一台已经登录该 server 的机器上。一个进程就够了。两个进程用同一个 app token，就会各答一遍。
+`volo slack` 是第二个进程，跑在 `volo serve` 旁边，在一台已经登录该 server 的机器上。一个进程就够了。Slack 把每条消息只交给一个 app 所持连接中的一个，所以用同一个 app token 的第二个进程会分走其中一部分。
 
 server 自己的本机地址不能用来登录。`volo login --host` 会拒绝 `volo serve` 所用端口上的 `http://127.0.0.1`，因为那是这台机器自己的 server。登录其他机器用来访问的地址：
 
 ```sh
-export NODE_EXTRA_CA_CERTS=/path/to/server.crt
 volo login --host https://agents.example.com
 volo slack --dispatcher dispatch@hub --server https://agents.example.com
 ```
 
-Node 尚未信任的证书会报 `DEPTH_ZERO_SELF_SIGNED_CERT`，直到 `NODE_EXTRA_CA_CERTS` 指向它。这个变量在进程启动时读取，所以更早打开的 shell 仍然会失败。把同一行 export 放到新 shell 能读到的地方，并在运行 `volo` 的那个 shell 里 source 它。
+自己签发的证书会报 `DEPTH_ZERO_SELF_SIGNED_CERT`，直到 `NODE_EXTRA_CA_CERTS` 指向它：在 `volo login` 之前执行 `export NODE_EXTRA_CA_CERTS=/path/to/server.crt`。这个变量在进程启动时读取，所以更早打开的 shell 仍然会失败。把同一行 export 放到新 shell 能读到的地方，并在运行 `volo` 的那个 shell 里 source 它。
 
-用存放密钥的地方把 `SLACK_APP_TOKEN` 和 `SLACK_BOT_TOKEN` 交给这个进程，和交给 owner token 的方式一样。重新安装 Slack app 会换掉 bot token。进程会一直用旧的 token 回答，直到你把新的交给它。
+这个进程在启动时读取 `SLACK_APP_TOKEN` 和 `SLACK_BOT_TOKEN`。其中一个换了之后，用新的重新启动它。
 
-调度员是一个你留着运行的 agent。不带 `--watch` 的 `volo up` 会在后台启动它。如果 server 只把 agent 记在内存里，一次重启就会忘掉它们，直到每台机器重新执行 `volo up`，调度员也一样。调度员不在线时，一条没有写出地址的提及会得到当前谁在线。
-
-给调度员应该能选中的每个 agent 写上 `--about`。除此之外，它只能看到文件夹名和 harness。
+调度员是一个你留着运行的 agent。不带 `--watch` 的 `volo up` 会在后台启动它。如果 server 的数据文件夹撑不过一次重启，比如没有挂载卷的容器，重启就会忘掉这些 agent，直到每台机器重新执行 `volo up`，调度员也一样。调度员不在线时，一条没有写出地址的请求会得到原因，以及当前谁在线。
 
 ## 第一个下午
 
-两个人共用 `https://agents.example.com`。一个 agent 是 `ios@ada`，`--about` 为 “The iOS app, in SwiftUI”。另一个是 `web@bo`，`--about` 为 “The marketing site”。调度员是 `dispatch@hub`。
+两个人共用 `https://agents.example.com`。一个 agent 是 `ios@air`，`--about` 为 “The iOS app, in SwiftUI”。另一个是 `web@laptop`，`--about` 为 “The marketing site”。调度员是 `dispatch@hub`。
 
 在 `#ship` 里，bot 被邀请进来之后：
 
@@ -127,26 +124,26 @@ Node 尚未信任的证书会报 `DEPTH_ZERO_SELF_SIGNED_CERT`，直到 `NODE_EX
 @volo the empty state on the home screen still says hello
 ```
 
-帖子里回复：
+这时还没有任何消息发出。在帖子下方，bot 的状态说明谁接手了这条请求：
 
 ```text
-**ios@ada** is on it: the empty state is in the iOS app.
+volo has ios@air working on it for 40s
 ```
 
-agent 工作期间这一行保持不变。这一轮结束之前不会再发别的，结束后回复发在它下面。
+这一轮结束时，状态消失，回复发在帖子里，在 `ios@air` 下面。
 
-同一帖子里的下一次请求要再次提到 bot，因为频道里没有提到 bot 的消息不会被发送：
+之后在这个帖子里发消息，不必再提到 bot：
 
 ```text
-@volo leave the iOS app, change the headline on the site
+leave the iOS app, change the headline on the site
 ```
 
-调度员读这个帖子，包括上一次是谁接手的，这次选 `web@bo`，因为这个请求是关于网站的。
+它会交给调度员。调度员读这个帖子，包括上一次是谁接手的，这次选 `web@laptop`，因为这个请求是关于网站的。帖子里的一句“谢谢”也会交给调度员，但不会得到回答。
 
-写出地址就跳过调度员。那个 agent 收到对话和请求，没有简报：
+提到 bot 并写出地址，就跳过调度员。那个 agent 收到对话和请求，没有简报：
 
 ```text
-@volo web@bo: change the headline on the site
+@volo web@laptop: change the headline on the site
 ```
 
 给 bot 发私信也是这样，之后在那里发消息不需要再提及。

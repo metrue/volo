@@ -99,27 +99,24 @@ Anyone who can mention the bot in a channel it is in, or write to it, can have a
 
 ## Beside the server
 
-`volo slack` is a second process, next to `volo serve`, on a machine logged in to that server. One process is enough. Two processes with the same app token both answer.
+`volo slack` is a second process, next to `volo serve`, on a machine logged in to that server. One process is enough. Slack hands each message to one of the connections an app holds, so a second process with the same app token takes some of them.
 
 The server's own loopback address is not a login. `volo login --host` refuses `http://127.0.0.1` on the port `volo serve` uses, because that is this machine's own server. Log in to the address other machines use:
 
 ```sh
-export NODE_EXTRA_CA_CERTS=/path/to/server.crt
 volo login --host https://agents.example.com
 volo slack --dispatcher dispatch@hub --server https://agents.example.com
 ```
 
-A certificate Node does not already trust fails with `DEPTH_ZERO_SELF_SIGNED_CERT` until `NODE_EXTRA_CA_CERTS` points at it. The variable is read when the process starts, so a shell opened earlier still fails. Put the same export where new shells will see it, and source it in the shell that runs `volo`.
+A certificate you signed yourself fails with `DEPTH_ZERO_SELF_SIGNED_CERT` until `NODE_EXTRA_CA_CERTS` points at it: run `export NODE_EXTRA_CA_CERTS=/path/to/server.crt` before `volo login`. The variable is read when a process starts, so a shell opened earlier still fails. Put the export where new shells will see it, and source it in the shell that runs `volo`.
 
-Give that process `SLACK_APP_TOKEN` and `SLACK_BOT_TOKEN` from the secret store, as you give the owner token. Reinstalling the Slack app replaces the bot token. The process keeps answering with the old one until it is given the new one.
+The process reads `SLACK_APP_TOKEN` and `SLACK_BOT_TOKEN` when it starts. When either is replaced, start it again with the new one.
 
-The dispatcher is an agent you leave running. `volo up` without `--watch` starts it in the background. If the server keeps its agents only in memory, a restart forgets them until each machine runs `volo up` again, the dispatcher included. While the dispatcher is offline, a mention that does not name an address is answered with who is online.
-
-Write `--about` for every agent the dispatcher should be able to choose. The folder name and the harness are the only other clues it has.
+The dispatcher is an agent you leave running. `volo up` without `--watch` starts it in the background. If the server's data folder does not outlast a restart, as in a container with no volume, the restart forgets the agents until each machine runs `volo up` again, the dispatcher included. While the dispatcher is offline, a request that names no address is answered with why, and with who is online.
 
 ## A first afternoon
 
-Two people share `https://agents.example.com`. One agent is `ios@ada`, with `--about` "The iOS app, in SwiftUI". The other is `web@bo`, with `--about` "The marketing site". The dispatcher is `dispatch@hub`.
+Two people share `https://agents.example.com`. One agent is `ios@air`, with `--about` "The iOS app, in SwiftUI". The other is `web@laptop`, with `--about` "The marketing site". The dispatcher is `dispatch@hub`.
 
 In `#ship`, after the bot has been invited:
 
@@ -127,26 +124,26 @@ In `#ship`, after the bot has been invited:
 @volo the empty state on the home screen still says hello
 ```
 
-The thread answers:
+Nothing is posted yet. Under the thread, the bot's status says who has the request:
 
 ```text
-**ios@ada** is on it: the empty state is in the iOS app.
+volo has ios@air working on it for 40s
 ```
 
-That line stays as it is while the agent works. Nothing further is posted until the turn finishes, and then the reply is posted under it.
+When the turn finishes, the status goes and the reply is posted in the thread, under `ios@air`.
 
-A later request in the same thread mentions the bot again, because a channel message that does not mention the bot is not sent:
+A later message in that thread needs no mention:
 
 ```text
-@volo leave the iOS app, change the headline on the site
+leave the iOS app, change the headline on the site
 ```
 
-The dispatcher reads the thread, including who took the first request, and picks `web@bo`, because this request is for the site.
+It goes to the dispatcher, which reads the thread, including who took the first request, and picks `web@laptop`, because this request is for the site. A "thanks" in the thread goes to the dispatcher too, and gets no answer.
 
-Naming the address skips the dispatcher. That agent is sent the conversation and the request, and no brief:
+With a mention, naming the address skips the dispatcher. That agent is sent the conversation and the request, and no brief:
 
 ```text
-@volo web@bo: change the headline on the site
+@volo web@laptop: change the headline on the site
 ```
 
 A direct message to the bot is the same, and a later message there needs no mention.
