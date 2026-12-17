@@ -16,6 +16,22 @@ struct Join: View {
 
     var body: some View {
         NavigationStack {
+            #if os(iOS)
+            welcome
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if !home.spaces.isEmpty {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    }
+                }
+                .navigationDestination(isPresented: $own) {
+                    Form {
+                        mine
+                        if let fault { Text(fault).foregroundStyle(.red) }
+                    }
+                    .navigationTitle("Your own server")
+                }
+            #else
             Form {
                 Picker("Server", selection: $own) {
                     Text("volo cloud").tag(false)
@@ -31,12 +47,57 @@ struct Join: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
+            #endif
         }
+        #if os(macOS)
         .frame(minWidth: 360, minHeight: 320)
+        #endif
         .onChange(of: own) { stop() }
         .onDisappear(perform: stop)
     }
 
+    #if os(iOS)
+    private var welcome: some View {
+        GeometryReader { bounds in
+            ScrollView {
+                VStack(spacing: 16) {
+                    Spacer(minLength: 16)
+                    Image("Bird").resizable().frame(width: 80, height: 80).accessibilityHidden(true)
+                    Text("volo").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Chat with your coding agents.").foregroundStyle(.secondary)
+                    Spacer(minLength: 32)
+                    if let code {
+                        Text(code.user).font(.title.monospaced().weight(.semibold)).textSelection(.enabled)
+                        Text("GitHub asks for this code, then lets this device see your agents on volo cloud.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        primary("Open GitHub") { openURL(code.page) }
+                        Button("Cancel") { stop() }
+                    } else {
+                        if let fault { Text(fault).foregroundStyle(.red) }
+                        Text("Use your GitHub account for volo cloud.").font(.footnote).foregroundStyle(.secondary)
+                        primary("Sign in with GitHub") { run { try await signIn() } }
+                            .disabled(working != nil)
+                        Button("Your own server") { own = true }
+                    }
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.large)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 400)
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: bounds.size.height)
+            }
+        }
+    }
+
+    private func primary(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.headline).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+    }
+    #else
     @ViewBuilder private var cloud: some View {
         if let code {
             Section {
@@ -54,6 +115,7 @@ struct Join: View {
             }
         }
     }
+    #endif
 
     private var mine: some View {
         Section {
@@ -72,6 +134,7 @@ struct Join: View {
 
     private func signIn() async throws {
         let code = try await home.code()
+        try Task.checkCancellation()
         self.code = code
         openURL(code.page)
         try await home.join(with: code)
@@ -91,16 +154,17 @@ struct Join: View {
             do {
                 try await work()
                 dismiss()
-            } catch is CancellationError {
             } catch {
+                guard !Task.isCancelled else { return }
                 fault = words(for: error)
                 code = nil
             }
-            working = nil
+            if !Task.isCancelled { working = nil }
         }
     }
 
     private func stop() {
+        fault = nil
         working?.cancel()
         working = nil
         code = nil

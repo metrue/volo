@@ -17,19 +17,43 @@ struct Composer: View {
             if !draft.files.isEmpty { attached }
             if let fault { Text(fault).font(.caption).foregroundStyle(.red) }
             HStack(alignment: .bottom, spacing: 10) {
-                if !inRoom { Button("Attach a file", systemImage: "paperclip") { picking = true }.labelStyle(.iconOnly) }
+                if !inRoom {
+                    Button { picking = true } label: {
+                        Label("Attach a file", systemImage: "paperclip")
+                            #if os(iOS)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                            #endif
+                    }
+                }
                 TextField("Message", text: $draft.text, axis: .vertical)
                     .lineLimit(1...8)
                     .textFieldStyle(.plain)
                     #if os(macOS)
                     .onSubmit(send)
+                    #else
+                    .padding(.leading, inRoom ? 16 : 0)
+                    .padding(.vertical, 11)
                     #endif
-                Button("Send", systemImage: "arrow.up.circle.fill", action: send)
-                    .labelStyle(.iconOnly)
-                    .font(.title2)
-                    .disabled(draft.isEmpty || sending || !space.canSend)
+                Button(action: send) {
+                    Label("Send", systemImage: "arrow.up.circle.fill")
+                        #if os(iOS)
+                        .font(.title)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        #else
+                        .font(.title2)
+                        #endif
+                }
+                .disabled(draft.isEmpty || sending || !space.canSend)
             }
+            .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
+            #if os(iOS)
+            .padding(2)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24))
+            #endif
             if let usage = space.usage, usage.messagesLeft <= 20 {
                 Text(usage.messagesLeft == 0 ? "No messages left today. More at \(usage.resetsAt.formatted(date: .omitted, time: .shortened))." : "\(usage.messagesLeft) messages left today")
                     .font(.caption).foregroundStyle(.secondary)
@@ -37,7 +61,11 @@ struct Composer: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 10)
+        #if os(iOS)
+        .background(.background)
+        #else
         .background(.bar)
+        #endif
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: attach)
     }
 
