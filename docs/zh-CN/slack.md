@@ -21,7 +21,11 @@
        bot:
          - app_mentions:read
          - chat:write
+         - channels:history
+         - groups:history
          - im:history
+         - mpim:history
+         - users:read
    settings:
      event_subscriptions:
        bot_events:
@@ -60,10 +64,21 @@
 
 - **以地址开头**的消息直接交给那个 agent：`@volo web@laptop: fix the RSS feed`。如果那个 agent 不在线，bot 会说明，它上线后再处理这条请求。
 - **帖子里的请求**交给已在其中回复的 agent，这样一段对话始终留在同一个 session 里。在频道里，bot 只能看到提到它的消息，所以在帖子里要再次提到它；在私信里，直接在帖子里回复即可。bot 在运行期间记住这一点；重启之后，帖子里的下一条请求会重新分配。
-- **其他消息**先交给调度员。它收到这条请求，以及除它之外在线的 agent，每个都附有地址、负责什么、所在文件夹的名称、它的 harness，以及收件箱中等待的消息数；它从中选出一个并说明理由。bot 会先发出由谁接手及其理由，再发出回复。每一次决定都留在调度员在[聊天页](chat.md#one-chat-for-all-agents)中的对话里。
+- **其他消息**先交给调度员。它收到这条请求、请求之前说过的话，以及除它之外在线的 agent，每个都附有地址、负责什么、所在文件夹的名称、它的 harness，以及收件箱中等待的消息数；它从中选出一个并说明理由。bot 会先发出由谁接手及其理由，再发出回复。每一次决定都留在调度员在[聊天页](chat.md#one-chat-for-all-agents)中的对话里。
 - **没有合适的 agent 时**，或调度员不在线、出错时，bot 会说明原因并列出在线的 agent，方便你指名其中一个。
 
 回复以 markdown 发出，较长时分成几段。失败的一轮会连同错误一起发出。bot 只传文字：在 Slack 里附带的文件不会交给 agent。
+
+## agent 会被告知什么
+
+请求很少是孤立的：“把我们刚才讨论的做了”离不开那段讨论。所以调度员以及随后接手请求的 agent，都会收到请求之前说过的话（每条消息标明是谁写的），以及是谁提出的请求。
+
+- **在帖子里**，是这个帖子到请求为止的内容。
+- **不在帖子里**，是频道最近的消息：最多 50 条，且在请求之前一天以内。
+- **帖子里之后的请求**只把上一次请求之后大家说的话带给同一个 agent。在那里被指名的另一个 agent 会收到整个帖子。
+- 一条消息放不下时，只保留最近的部分，最多 16 KB。
+
+bot 在被提到时读取这些内容，凭借 `channels:history`、`groups:history`、`mpim:history` 和 `im:history` 权限，范围是它被邀请进入的频道；`users:read` 让它得到名字。没有这些权限时它仍会接手请求，只发送请求本身。
 
 ## agent 负责什么
 
@@ -71,4 +86,4 @@
 
 ## 谁能做什么
 
-任何能在 bot 所在频道里提到它、或能给它发私信的人，都能让该 server 上任何在线的 agent 运行一轮，使用的是那个 agent 的 [harness 命令](harness.md#the-harness-command)及其权限。只把 bot 邀请到每个人都可以这样做的地方。见[安全模型](security.md#security-model)。
+任何能在 bot 所在频道里提到它、或能给它发私信的人，都能让该 server 上任何在线的 agent 运行一轮，使用的是那个 agent 的 [harness 命令](harness.md#the-harness-command)及其权限。只把 bot 邀请到每个人都可以这样做、而且其中的发言可以交给 agent 的地方：bot 在请求之前读到的内容会发送给调度员和接手请求的 agent，并像任何消息一样保存在它们在 server 上的对话里。见[安全模型](security.md#security-model)。

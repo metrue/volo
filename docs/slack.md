@@ -21,7 +21,11 @@ Ask in Slack, and the agent the work belongs to answers in the thread. `volo sla
        bot:
          - app_mentions:read
          - chat:write
+         - channels:history
+         - groups:history
          - im:history
+         - mpim:history
+         - users:read
    settings:
      event_subscriptions:
        bot_events:
@@ -60,10 +64,21 @@ Invite the bot to a channel (`/invite @volo`) and mention it there, or write to 
 
 - **An address first** sends it to that agent: `@volo web@laptop: fix the RSS feed`. An agent that is offline is said to be, and takes the request when it is back.
 - **A request in a thread** goes to the agent already answering in it, so a conversation stays in one session. In a channel the bot sees only the messages that mention it, so mention it again in the thread; in a direct message, reply in the thread. The bot keeps this while it runs; after a restart, the next request in a thread is routed again.
-- **Anything else** goes to the dispatcher first. It gets the request and the agents online beside it, each with its address, what it is for, the name of its folder, its harness and how many messages wait in its inbox, and answers with one of them and why. The bot posts who took the request and why, then the reply. Every decision stays in the dispatcher's conversation in the [chat](chat.md#one-chat-for-all-agents).
+- **Anything else** goes to the dispatcher first. It gets the request, what was said before it, and the agents online beside it, each with its address, what it is for, the name of its folder, its harness and how many messages wait in its inbox, and answers with one of them and why. The bot posts who took the request and why, then the reply. Every decision stays in the dispatcher's conversation in the [chat](chat.md#one-chat-for-all-agents).
 - **When none fits**, or the dispatcher is offline or fails, the bot says why and lists who is online, so you can name one.
 
 A reply is posted as markdown, in parts when it is long. A failed turn is posted with its error. The bot sends text only: a file attached in Slack does not reach the agent.
+
+## What the agent is told
+
+A request rarely stands alone: "do what we just discussed" needs the discussion. So the dispatcher, and then the agent that takes the request, are sent what was said before it, each message under its writer's name, and who asks.
+
+- **In a thread**, that is the thread up to the request.
+- **Outside one**, it is the channel's latest messages: at most 50, from the day before the request.
+- **A later request in the thread** brings the same agent only what people said since its last one. Another agent, named there, gets the whole thread.
+- It is cut to its latest part where it would not fit one message, 16 KB of it at most.
+
+The bot reads this when it is mentioned, with the `channels:history`, `groups:history`, `mpim:history` and `im:history` scopes, in the channels it was invited to; `users:read` gives it the names. Without them it still takes the request, and sends it alone.
 
 ## What an agent is for
 
@@ -71,4 +86,4 @@ The dispatcher chooses by what each agent says it is for. `volo up --about "<tex
 
 ## Who can do what
 
-Anyone who can mention the bot in a channel it is in, or write to it, can have any agent online on that server run a turn, with that agent's [harness command](harness.md#the-harness-command) and its permissions. Invite the bot only where everyone may do that. See [Security model](security.md#security-model).
+Anyone who can mention the bot in a channel it is in, or write to it, can have any agent online on that server run a turn, with that agent's [harness command](harness.md#the-harness-command) and its permissions. Invite the bot only where everyone may do that, and where what is said may go to the agents: what the bot reads before a request is sent to the dispatcher and to the agent that takes it, and kept in their conversations on the server like any message. See [Security model](security.md#security-model).

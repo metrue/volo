@@ -6,31 +6,49 @@ import { main } from '../src/cli.js'
 import type { Io } from '../src/commands/command.js'
 import { writeLogins } from '../src/state/login.js'
 import { parts, poster } from '../src/slack/api.js'
-import type { Desk, Say } from '../src/dispatch.js'
-import { plain, requests, type SlackEvent } from '../src/slack/bot.js'
+import type { Desk, Request } from '../src/dispatch.js'
+import { requests, Slack, type SlackEvent } from '../src/slack/bot.js'
 import { listen } from '../src/slack/socket.js'
 
 const BOT = 'UBOT'
 const mention = (text: string, more: Partial<SlackEvent> = {}): SlackEvent =>
-  ({ type: 'app_mention', user: 'UALICE', text: `<@${BOT}> ${text}`, channel: 'C1', ts: '1.1', ...more })
+  ({ type: 'app_mention', user: 'UALICE', text: `<@${BOT}> ${text}`, channel: 'C1', ts: '100.5', ...more })
 
-// The desk echoes what it is given, so a test sees the conversation and the text Slack's way in hands it.
-function slack() {
-  const taken: Array<{ conversation: string; text: string }> = [], posts: Array<{ channel: string; thread: string; text: string }> = []
-  const desk = { take: async (conversation: string, text: string, say: Say) => { taken.push({ conversation, text }); await say(`took: ${text}`) } }
-  const request = requests(desk as unknown as Desk, BOT, async (channel, thread, text) => { posts.push({ channel, thread, text }) })
-  return { request, taken, posts }
+// Slack's Web API, answering each method from what the test gives it and keeping every call's form.
+type Call = { method: string; token: string; args: Record<string, string> }
+function api(answers: Record<string, (args: Record<string, string>) => unknown> = {}) {
+  const calls: Call[] = []
+  const users: Record<string, object> = { UALICE: { name: 'alice.w', real_name: 'Alice W', profile: { display_name: 'alice' } },
+    UBOB: { name: 'bob', real_name: 'Bob B', profile: { display_name: '' } }, UBOT: { name: 'volo' } }
+  const fetcher = (async (url: string, init: RequestInit) => {
+    const method = url.replace('https://slack.com/api/', ''), args = Object.fromEntries(init.body as URLSearchParams)
+    calls.push({ method, token: (init.headers as Record<string, string>).Authorization, args })
+    if (method === 'users.info') return Response.json(users[args.user] ? { ok: true, user: users[args.user] } : { ok: false, error: 'user_not_found' })
+    return Response.json(answers[method] ? { ok: true, ...answers[method](args) as object } : { ok: true })
+  }) as unknown as typeof fetch
+  return { fetcher, calls, of: (method: string) => calls.filter((c) => c.method === method).map((c) => c.args) }
 }
 
-test('a mention is a request without its mention, its thread is the conversation, and what is said is posted there', async () => {
+// The desk keeps each request it is handed, and says one thing back.
+function slack(answers?: Parameters<typeof api>[0]) {
+  const a = api(answers), taken: Request[] = [], posts: Array<{ channel: string; thread: string; text: string }> = []
+  const desk = { take: async (r: Request) => { taken.push(r); await r.say(`took: ${r.text}`) } }
+  const request = requests(desk as unknown as Desk, new Slack(a.fetcher, 'xoxb-1', BOT), async (channel, thread, text) => { posts.push({ channel, thread, text }) })
+  return { ...a, request, taken, posts }
+}
+
+test('a mention is a request without its mention, from whoever wrote it; its thread is the conversation, where what is said is posted', async () => {
   const h = slack()
   await h.request(mention('The trip list crashes'))
-  await h.request(mention('and the map too', { ts: '1.5', thread_ts: '1.1' }))
-  await h.request(mention('something else', { ts: '2.1' }))
-  expect(h.taken).toEqual([{ conversation: 'C1:1.1', text: 'The trip list crashes' }, { conversation: 'C1:1.1', text: 'and the map too' },
-    { conversation: 'C1:2.1', text: 'something else' }])
-  expect(h.posts).toEqual([{ channel: 'C1', thread: '1.1', text: 'took: The trip list crashes' }, { channel: 'C1', thread: '1.1', text: 'took: and the map too' },
-    { channel: 'C1', thread: '2.1', text: 'took: something else' }])
+  await h.request(mention('and the map too', { ts: '100.9', thread_ts: '100.5', user: 'UBOB' }))
+  await h.request(mention('something else', { ts: '200.1', user: 'UNOBODY' }))
+  expect(h.taken.map(({ conversation, text, from, mark }) => ({ conversation, text, from, mark }))).toEqual([
+    { conversation: 'C1:100.5', text: 'The trip list crashes', from: 'alice', mark: '100.5' },
+    { conversation: 'C1:100.5', text: 'and the map too', from: 'Bob B', mark: '100.9' },
+    { conversation: 'C1:200.1', text: 'something else', from: 'UNOBODY', mark: '200.1' }])
+  expect(h.posts).toEqual([{ channel: 'C1', thread: '100.5', text: 'took: The trip list crashes' }, { channel: 'C1', thread: '100.5', text: 'took: and the map too' },
+    { channel: 'C1', thread: '200.1', text: 'took: something else' }])
+  expect(h.of('users.info')).toEqual([{ user: 'UALICE' }, { user: 'UBOB' }, { user: 'UNOBODY' }])
 })
 
 test('a direct message is a request too, with a file or not; the bot\'s own messages, other bots, edits and channel chatter are not', async () => {
@@ -38,28 +56,44 @@ test('a direct message is a request too, with a file or not; the bot\'s own mess
   const dm = (more: Partial<SlackEvent>): SlackEvent => ({ type: 'message', channel_type: 'im', user: 'UALICE', text: 'ship it', channel: 'D1', ts: '3.1', ...more })
   await h.request(dm({}))
   await h.request(dm({ subtype: 'file_share', ts: '3.2' }))
-  expect(h.taken).toEqual([{ conversation: 'D1:3.1', text: 'ship it' }, { conversation: 'D1:3.2', text: 'ship it' }])
+  expect(h.taken.map((r) => [r.conversation, r.text])).toEqual([['D1:3.1', 'ship it'], ['D1:3.2', 'ship it']])
   for (const e of [mention('x', { user: BOT }), mention('x', { bot_id: 'B1' }), mention('x', { subtype: 'message_changed' }), mention('x', { user: undefined }),
     dm({ channel_type: 'channel' }), dm({ subtype: 'message_deleted' })]) await h.request(e)
   expect(h.taken).toHaveLength(2)
 })
 
-test('Slack\'s mentions, links and escapes are read as plain text', () => {
-  expect(plain(`<@${BOT}> see <https://x.test/a|the doc> &amp; fix a &lt;b&gt; <@UOTHER>`, BOT)).toBe('see https://x.test/a & fix a <b> <@UOTHER>')
+test('before a request in a thread comes the thread up to it, each message under its writer\'s name; a follow-up brings what people said since', async () => {
+  const thread = [{ ts: '100.1', user: 'UALICE', text: 'the trip list shows miles' }, { ts: '100.2', user: 'UBOB', text: '<@UALICE> it should be km &amp; <https://x.test/spec|the spec> says so' },
+    { ts: '100.3', user: 'UBOB', subtype: 'channel_join', text: 'joined' }, { ts: '100.4', user: 'UALICE', text: '' },
+    { ts: '100.5', user: 'UALICE', text: `<@${BOT}> do it` }, { ts: '100.6', user: BOT, bot_id: 'B0', text: 'took: do it' },
+    { ts: '100.7', bot_id: 'B9', username: 'ci', subtype: 'bot_message', text: 'build failed' }, { ts: '100.8', user: 'UBOB', text: 'also the map' },
+    { ts: '100.9', user: 'UALICE', text: `<@${BOT}> and that` }, { ts: '101.0', user: 'UBOB', text: 'later' }]
+  const h = slack({ 'conversations.replies': () => ({ messages: thread }) })
+  await h.request(mention('do it', { ts: '100.5', thread_ts: '100.1' }))
+  expect(await h.taken[0].before!()).toBe('alice: the trip list shows miles\nBob B: @alice it should be km & https://x.test/spec says so')
+  await h.request(mention('and that', { ts: '100.9', thread_ts: '100.1' }))
+  expect(await h.taken[1].before!('100.5')).toBe('ci: build failed\nBob B: also the map')
+  expect(await h.taken[1].before!()).toBe('alice: the trip list shows miles\nBob B: @alice it should be km & https://x.test/spec says so\n' +
+    'alice: do it\nvolo: took: do it\nci: build failed\nBob B: also the map')
+  expect(h.of('conversations.replies')[0]).toEqual({ channel: 'C1', latest: '100.5', ts: '100.1', limit: '999' })
+  expect(h.calls.every((c) => c.token === 'Bearer xoxb-1')).toBe(true)
+})
+
+test('before a request that starts a thread comes the channel\'s last day, at most 50 messages, oldest first', async () => {
+  const h = slack({ 'conversations.history': () => ({ messages: [{ ts: '99000.2', user: 'UBOB', text: 'second' }, { ts: '99000.1', user: 'UALICE', text: 'first' }] }) })
+  await h.request(mention('do what we said', { ts: '100000.5' }))
+  expect(await h.taken[0].before!()).toBe('alice: first\nBob B: second')
+  expect(h.of('conversations.history')).toEqual([{ channel: 'C1', latest: '100000.5', oldest: '13600.5', limit: '50' }])
 })
 
 test('a long reply is posted in parts split at lines, each as a markdown block', async () => {
   expect(parts('a'.repeat(10))).toEqual(['a'.repeat(10)])
   expect(parts(`${'a'.repeat(8)}\n${'b'.repeat(8)}`, 10)).toEqual(['a'.repeat(8), 'b'.repeat(8)])
   expect(parts('c'.repeat(25), 10)).toEqual(['c'.repeat(10), 'c'.repeat(10), 'c'.repeat(5)])
-  const calls: Array<{ url: string; body: Record<string, unknown>; auth: string }> = []
-  const fetcher = (async (url: string, init: RequestInit) => {
-    calls.push({ url, body: JSON.parse(String(init.body)), auth: (init.headers as Record<string, string>).Authorization })
-    return Response.json({ ok: true })
-  }) as unknown as typeof fetch
-  await poster(fetcher, 'xoxb-1')('C1', '1.1', `${'a'.repeat(6000)}\n${'b'.repeat(6000)}`)
-  expect(calls.map((c) => [c.url, c.auth, c.body.channel, c.body.thread_ts, (c.body.blocks as Array<{ text: string }>)[0].text.length]))
-    .toEqual([['https://slack.com/api/chat.postMessage', 'Bearer xoxb-1', 'C1', '1.1', 6000], ['https://slack.com/api/chat.postMessage', 'Bearer xoxb-1', 'C1', '1.1', 6000]])
+  const h = api()
+  await poster(h.fetcher, 'xoxb-1')('C1', '1.1', `${'a'.repeat(6000)}\n${'b'.repeat(6000)}`)
+  expect(h.of('chat.postMessage').map((a) => [a.channel, a.thread_ts, a.unfurl_links, JSON.parse(a.blocks)])).toEqual([
+    ['C1', '1.1', 'false', [{ type: 'markdown', text: 'a'.repeat(6000) }]], ['C1', '1.1', 'false', [{ type: 'markdown', text: 'b'.repeat(6000) }]]])
 })
 
 // A Socket Mode socket that the test drives: it opens at once and records what the bot sends.
