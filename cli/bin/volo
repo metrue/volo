@@ -1,0 +1,15 @@
+#!/bin/sh
+# The volo command. With a node shebang, a PATH without node leaves the kernel to say "env: node: No such file or
+# directory"; this says what volo needs. check.cjs then runs in Node ahead of the CLI, which an older Node cannot load.
+command -v node >/dev/null 2>&1 || {
+  echo 'volo needs Node 22 or later, and there is no node on your PATH: https://nodejs.org' >&2
+  exit 127
+}
+self=$0
+case $self in */*) ;; *) self=./$self ;; esac
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=${self%/*}/$link ;; esac
+done
+root=$(cd "${self%/*}/.." && pwd -P)
+exec node --require "$root/bin/check.cjs" "$root/dist/cli.js" "$@"
