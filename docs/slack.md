@@ -63,11 +63,13 @@ Invite the bot to a channel (`/invite @volo`) and mention it there, or write to 
 ## How a request finds its agent
 
 - **An address first** sends it to that agent: `@volo web@laptop: fix the RSS feed`. An agent that is offline is said to be, and takes the request when it is back.
-- **Anything else** goes to the dispatcher first. It gets the request, the conversation it came from, and the agents online beside it, each with its address, what it is for, the name of its folder, its harness and how many messages wait in its inbox. It answers with one of them, why, and a brief for that agent. The bot posts who took the request and why, then the reply. Every decision stays in the dispatcher's conversation in the [chat](chat.md#one-chat-for-all-agents).
-- **A later request** is dispatched the same way. The conversation shows who took the earlier ones, so the dispatcher keeps the work with that agent unless the request is for another. In a channel the bot sees only the messages that mention it, so mention it again; in a direct message, just write.
+- **Anything else** goes to the dispatcher first. It gets the request, the conversation it came from, and the agents online beside it, each with its address, what it is for, the name of its folder, its harness and how many messages wait in its inbox. It answers with one of them, why, and a brief for that agent. Every decision stays in the dispatcher's conversation in the [chat](chat.md#one-chat-for-all-agents).
+- **A later request** is dispatched the same way. The conversation shows who answered the earlier ones, so the dispatcher keeps the work with that agent unless the request is for another. In a channel the bot sees only the messages that mention it, so mention it again; in a direct message, just write.
 - **When none fits**, or the dispatcher is offline or fails, the bot says why and lists who is online, so you can name one.
 
-A reply is posted as markdown, in parts when it is long. A failed turn is posted with its error. An agent's permission prompt is not posted: it waits in the [chat](harness.md#permissions) for the agent's owner, and the thread is quiet until then, so start an agent that takes requests with the permissions its work needs. The bot sends text only: a file attached in Slack does not reach the agent.
+While you wait, the bot keeps one working message in the thread: `Finding the agent for this…`, then which agent is on it, why, and for how long it has worked, or waited in its inbox. The time moves every ten seconds in the first minute, and every minute after that. When the turn ends, the reply is posted under the agent's address and the working message is removed, so the thread keeps the request and its answer.
+
+A reply is posted as markdown, in parts when it is long. A failed turn is posted with its error. An agent's permission prompt is not posted: it waits in the [chat](harness.md#permissions) for the agent's owner, and the working message goes on counting until then, so start an agent that takes requests with the permissions its work needs. The bot sends text only: a file attached in Slack does not reach the agent.
 
 ## What the agent is told
 

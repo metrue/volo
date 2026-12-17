@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest'
 import { main } from '../src/cli.js'
 import type { Io } from '../src/commands/command.js'
 import { writeLogins } from '../src/state/login.js'
-import { parts, poster } from '../src/slack/api.js'
+import { parts, threads } from '../src/slack/api.js'
 import type { Desk, Request } from '../src/dispatch.js'
 import { requests, Slack, type SlackEvent } from '../src/slack/bot.js'
 import { listen } from '../src/slack/socket.js'
@@ -31,12 +31,14 @@ function api(answers: Record<string, (args: Record<string, string>) => unknown> 
 
 const lines = async (r: Request) => (await r.before!()).map((s) => `${s.from}: ${s.text}`).join('\n')
 
-// The desk keeps each request it is handed, and says one thing back.
-function slack(answers?: Parameters<typeof api>[0]) {
-  const a = api(answers), taken: Request[] = [], posts: Array<{ channel: string; thread: string; text: string }> = []
-  const desk = { take: async (r: Request) => { taken.push(r); await r.say(`took: ${r.text}`) } }
-  const request = requests(desk as unknown as Desk, new Slack(a.fetcher, 'xoxb-1', BOT), async (channel, thread, text) => { posts.push({ channel, thread, text }) })
-  return { ...a, request, taken, posts }
+// The desk keeps each request it is handed, shows that it has it and says one thing back, unless take does otherwise.
+function slack(answers?: Parameters<typeof api>[0], take = async (r: Request) => { await r.show('on it'); await r.say(`took: ${r.text}`) }) {
+  const a = api(answers), taken: Request[] = [], posts: Array<{ channel: string; thread: string; text: string }> = [], working: string[] = []
+  const desk = { take: async (r: Request) => { taken.push(r); await take(r) } }
+  const request = requests(desk as unknown as Desk, new Slack(a.fetcher, 'xoxb-1', BOT), (channel, thread) => ({
+    say: async (text) => { posts.push({ channel, thread, text }) }, show: async (text) => { working.push(`${thread}: ${text}`) },
+    clear: async () => { working.push(`${thread}: cleared`) } }))
+  return { ...a, request, taken, posts, working }
 }
 
 test('a mention is a request without its mention, from whoever wrote it; what is said is posted in its thread', async () => {
@@ -49,6 +51,15 @@ test('a mention is a request without its mention, from whoever wrote it; what is
   expect(h.posts).toEqual([{ channel: 'C1', thread: '100.5', text: 'took: The trip list crashes' }, { channel: 'C1', thread: '100.5', text: 'took: and the map too' },
     { channel: 'C1', thread: '200.1', text: 'took: something else' }])
   expect(h.of('users.info')).toEqual([{ user: 'UALICE' }, { user: 'UBOB' }, { user: 'UNOBODY' }])
+})
+
+test('what the desk shows while it has a request is cleared once it is done with it, however that ended', async () => {
+  const h = slack()
+  await h.request(mention('The trip list crashes'))
+  expect(h.working).toEqual(['100.5: on it', '100.5: cleared'])
+  const failing = slack(undefined, async (r) => { await r.show('on it'); throw new Error('the desk broke') })
+  await expect(failing.request(mention('again', { ts: '200.1' }))).rejects.toThrow('the desk broke')
+  expect(failing.working).toEqual(['200.1: on it', '200.1: cleared'])
 })
 
 test('a direct message is a request too, with a file or not; the bot\'s own messages, other bots, edits and channel chatter are not', async () => {
@@ -90,9 +101,40 @@ test('a long reply is posted in parts split at lines, each as a markdown block',
   expect(parts(`${'a'.repeat(8)}\n${'b'.repeat(8)}`, 10)).toEqual(['a'.repeat(8), 'b'.repeat(8)])
   expect(parts('c'.repeat(25), 10)).toEqual(['c'.repeat(10), 'c'.repeat(10), 'c'.repeat(5)])
   const h = api()
-  await poster(h.fetcher, 'xoxb-1')('C1', '1.1', `${'a'.repeat(6000)}\n${'b'.repeat(6000)}`)
+  await threads(h.fetcher, 'xoxb-1', () => {})('C1', '1.1').say(`${'a'.repeat(6000)}\n${'b'.repeat(6000)}`)
   expect(h.of('chat.postMessage').map((a) => [a.channel, a.thread_ts, a.unfurl_links, JSON.parse(a.blocks)])).toEqual([
     ['C1', '1.1', 'false', [{ type: 'markdown', text: 'a'.repeat(6000) }]], ['C1', '1.1', 'false', [{ type: 'markdown', text: 'b'.repeat(6000) }]]])
+})
+
+test('the working message is one message in the thread: posted, edited when what it shows changes, and deleted when cleared', async () => {
+  const h = api({ 'chat.postMessage': () => ({ ts: '1.2' }) })
+  const thread = threads(h.fetcher, 'xoxb-1', () => {})('C1', '1.1')
+  await thread.show('Finding the agent for this…')
+  await thread.show('**ios@air** is on it.')
+  await thread.show('**ios@air** is on it.')
+  await thread.say('**ios@air**:\n\ndone')
+  await thread.clear()
+  const markdown = (text: string) => JSON.stringify([{ type: 'markdown', text }])
+  expect(h.calls.map((c) => [c.method, c.args])).toEqual([
+    ['chat.postMessage', { channel: 'C1', thread_ts: '1.1', unfurl_links: 'false', text: 'Finding the agent for this…', blocks: markdown('Finding the agent for this…') }],
+    ['chat.update', { channel: 'C1', ts: '1.2', text: '**ios@air** is on it.', blocks: markdown('**ios@air** is on it.') }],
+    ['chat.postMessage', expect.objectContaining({ thread_ts: '1.1', text: '**ios@air**:\n\ndone' })],
+    ['chat.delete', { channel: 'C1', ts: '1.2' }]])
+})
+
+test('a working message Slack refuses is tried again the next time, and one it will not delete is logged', async () => {
+  let refuse = true
+  const logged: string[] = []
+  const h = api({ 'chat.postMessage': () => refuse ? { ok: false, error: 'ratelimited' } : { ts: '1.2' },
+    'chat.update': () => ({ ok: false, error: 'edit_window_closed' }), 'chat.delete': () => ({ ok: false, error: 'message_not_found' }) })
+  const thread = threads(h.fetcher, 'xoxb-1', (l) => logged.push(l))('C1', '1.1')
+  await expect(thread.show('on it')).rejects.toThrow('Slack chat.postMessage: ratelimited')
+  refuse = false
+  await thread.show('on it')
+  await expect(thread.show('on it\nWorking for 10s')).rejects.toThrow('Slack chat.update: edit_window_closed')
+  await thread.clear()
+  expect(h.calls.map((c) => c.method)).toEqual(['chat.postMessage', 'chat.postMessage', 'chat.update', 'chat.delete'])
+  expect(logged).toEqual(['A working message was not removed: Slack chat.delete: message_not_found'])
 })
 
 // A Socket Mode socket that the test drives: it opens at once and records what the bot sends.

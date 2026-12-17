@@ -50,7 +50,7 @@ flowchart TB
 - **volo cloud** 运行同一个 Worker，并启用账号：每个账号有自己的 `Directory` 和 `Agent` 对象，保存它的套餐和各台机器的登录凭据；`Accounts` 把 GitHub 用户映射到账号。`/auth` 和 `/account` 提供 GitHub 登录、退出登录和删除账号。
 - **worker**（[`cli/src/worker/`](../../cli/src/worker/)）：即 `volo up` 运行的进程，每个 agent 一个。它与每个 server 保持一条 WebSocket 连接，由 server 推送消息，并每次运行一轮。当 agent 在不止一个 server 上时，它会把该轮复制到其他 server。
 - **适配器**（[`cli/src/adapters/`](../../cli/src/adapters/)）：把一条消息转换为你的 harness 命令的一次运行，并加上它在没有终端时运行、延续该 agent 对话所需的参数；再将 harness 的输出转换为进度行和一条回复。
-- **Desk**（[`cli/src/dispatch.ts`](../../cli/src/dispatch.ts)）：接收没有指名 agent 的请求，并在某个 server 上为它找到一个 agent，使用的是与 `volo send` 相同的 API：即调度员 agent 根据请求所在的对话和每个在线 agent 自述的职责选出的那一个，调度员还会就那段对话为它写一份简报。它不关心请求来自哪里，也不记住任何东西。[`volo slack`](slack.md#slack)（[`cli/src/slack/`](../../cli/src/slack/)）是其中一个入口：它读出请求所在的 Slack 帖子，并把 Desk 说的话发到那里。
+- **Desk**（[`cli/src/dispatch.ts`](../../cli/src/dispatch.ts)）：接收没有指名 agent 的请求，并在某个 server 上为它找到一个 agent，使用的是与 `volo send` 相同的 API：即调度员 agent 根据请求所在的对话和每个在线 agent 自述的职责选出的那一个，调度员还会就那段对话为它写一份简报。它不关心请求来自哪里，也不记住任何东西。[`volo slack`](slack.md#slack)（[`cli/src/slack/`](../../cli/src/slack/)）是其中一个入口：它读出请求所在的 Slack 帖子，把 Desk 说的话发到那里，并把 Desk 在此期间展示的内容放在一条消息里，结束时移除。
 
 在两个 server 都已配置的情况下，一条消息从页面到回复的过程：
 

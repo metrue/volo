@@ -1,5 +1,5 @@
 import { Desk } from '../dispatch.js'
-import { call, poster } from '../slack/api.js'
+import { call, threads } from '../slack/api.js'
 import { requests, Slack } from '../slack/bot.js'
 import { listen } from '../slack/socket.js'
 import { logins } from '../state/login.js'
@@ -27,7 +27,7 @@ export async function slack(argv: string[], io: Io): Promise<number> {
   for (const s of STOP_SIGNALS) process.once(s, onSignal)
   io.serverStop?.addEventListener('abort', onSignal, { once: true })
   const log = (line: string) => io.stderr(`${line}\n`)
-  const request = requests(new Desk(server, dispatcher, log), new Slack(fetcher, botToken, me.user_id), poster(fetcher, botToken))
+  const request = requests(new Desk(server, dispatcher, log), new Slack(fetcher, botToken, me.user_id), threads(fetcher, botToken, log))
   io.stdout(`Answering Slack as @${me.user}, for the agents on ${server.name}; ${values.dispatcher} picks who takes each request (Ctrl-C to stop).\n`)
   try {
     await listen({ appToken, fetch: fetcher, WebSocket: io.WebSocket ?? WebSocket, signal: stop.signal, sleep: io.sleep, log,

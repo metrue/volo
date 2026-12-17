@@ -28,11 +28,25 @@ export function parts(text: string, max = PART_CHARS): string[] {
   return [...out, rest]
 }
 
-export type Post = (channel: string, thread: string, text: string) => Promise<void>
+// A thread the bot writes in. say posts what stays, in parts when it is long. show keeps one working message: posted
+// the first time, edited when what it shows changes, and taken away by clear, which logs it when Slack will not.
+type Thread = { say: (text: string) => Promise<void>; show: (text: string) => Promise<void>; clear: () => Promise<void> }
+export type Threads = (channel: string, thread: string) => Thread
 
-export const poster = (fetcher: typeof fetch, botToken: string): Post => async (channel, thread, text) => {
-  for (const part of parts(text)) {
-    await call(fetcher, botToken, 'chat.postMessage', { channel, thread_ts: thread, text: part.slice(0, 3000),
-      blocks: [{ type: 'markdown', text: part }], unfurl_links: false })
+export const threads = (fetcher: typeof fetch, botToken: string, log: (line: string) => void): Threads => (channel, thread) => {
+  const message = (text: string) => ({ channel, text: text.slice(0, 3000), blocks: [{ type: 'markdown', text }] })
+  const post = (text: string) => call<{ ts: string }>(fetcher, botToken, 'chat.postMessage', { ...message(text), thread_ts: thread, unfurl_links: false })
+  let ts: string | undefined, shown: string | undefined
+  return {
+    async say(text) { for (const part of parts(text)) await post(part) },
+    async show(text) {
+      if (text === shown) return
+      if (ts) await call(fetcher, botToken, 'chat.update', { ...message(text), ts })
+      else ({ ts } = await post(text))
+      shown = text
+    },
+    async clear() {
+      if (ts) await call(fetcher, botToken, 'chat.delete', { channel, ts }).catch((err: unknown) => log(`A working message was not removed: ${(err as Error).message}`))
+    },
   }
 }
