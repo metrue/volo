@@ -2,7 +2,7 @@ import { openAsBlob, statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { MAX_FILE_BYTES, MAX_FILE_MB, MAX_FILES } from '../protocol/limits.js'
-import { notFound, ServerError, type Upload } from '../servers/client.js'
+import { notFound, ServerError, settled, type Upload } from '../servers/client.js'
 import type { Message, Post } from '../protocol/types.js'
 import { readAgent } from '../state/agents.js'
 import { NAME_RE } from '../protocol/identity.js'
@@ -28,9 +28,7 @@ export async function send(argv: string[], io: Io): Promise<number> {
   })
   let message = first
   if (noWait && !json) { io.stdout(`${message.id}\n`); return 0 }
-  while (!noWait && message.status !== 'done' && message.status !== 'failed') {
-    message = await via.client.getMessage(via.owner, id, message.id, 60)
-  }
+  if (!noWait) message = await settled(via.client, via.owner, id, message)
   const failed = message.status === 'failed'
   if (json) printJson(io, { id: message.id, status: message.status, reply: message.reply, error: failed ? message.error ?? 'failed' : undefined })
   else if (failed) io.stderr(`${message.error ?? 'failed'}\n`)

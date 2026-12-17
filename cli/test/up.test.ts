@@ -110,6 +110,40 @@ test('up says what the harness options set its own sandbox to', async () => {
   expect(h.out()).toContain('sandbox: workspace-write, network off, set by your codex options\n')
 })
 
+test('up says what the agent is for: in the owner\'s words, kept for later ups, or else from the folder\'s README', async () => {
+  writeFileSync(join(work, 'README.md'), '# Mile\n\n[![ci](https://x/badge.svg)](https://x)\n\nA trip tracker for **iOS**, in [SwiftUI](https://x).\nIt records drives.\n\nMore.\n')
+  const derived = harness()
+  expect(await main(up(), derived.io)).toBe(0)
+  expect(derived.registered[0]).toMatchObject({ about: 'A trip tracker for iOS, in SwiftUI. It records drives.' })
+  expect(derived.out()).toContain('about:  A trip tracker for iOS, in SwiftUI. It records drives.   (from README.md; --about says it in your words)\n')
+  expect(readAgent('rev-air')?.about).toBeUndefined()
+
+  const given = harness()
+  expect(await main(up('--about', '  The Mile iOS app\n'), given.io)).toBe(0)
+  expect(given.booted[0][2]).toMatchObject({ about: 'The Mile iOS app' })
+  expect(readAgent('rev-air')?.about).toBe('The Mile iOS app')
+  const kept = harness()
+  expect(await main(up(), kept.io)).toBe(0)
+  expect(kept.booted[0][2]).toMatchObject({ about: 'The Mile iOS app' })
+  expect(kept.out()).toContain('about:  The Mile iOS app\n')
+
+  const forgot = harness()
+  expect(await main(up('--about', ''), forgot.io)).toBe(0)
+  expect(forgot.booted[0][2]).toMatchObject({ about: 'A trip tracker for iOS, in SwiftUI. It records drives.' })
+  expect(readAgent('rev-air')?.about).toBeUndefined()
+
+  const long = harness()
+  expect(await main(up('--about', 'x'.repeat(301)), long.io)).toBe(2)
+  expect(long.err()).toContain('--about takes at most 300 characters')
+})
+
+test('an agent whose folder has no README and whose owner said nothing has no about', async () => {
+  const h = harness()
+  expect(await main(up(), h.io)).toBe(0)
+  expect((h.registered[0] as { about?: string }).about).toBeUndefined()
+  expect(h.out()).not.toContain('about:')
+})
+
 test('up warns when the harness says it is not logged in, names the command that logs it in, and serves all the same', async () => {
   fakeBinary('claude', '[ "$1 $2" = "auth status" ] && echo "Not logged in. Run claude auth login to authenticate."\n')
   const h = harness()

@@ -415,7 +415,7 @@ ${LIVE_SCRIPT}
     var w = on && opened(), known = on && room && rooms[room];
     info.hidden = !w && !known;
     more.setAttribute('aria-expanded', String(!info.hidden));
-    var pairs = w ? [['Address', w.address], ['Folder', w.cwd], ['Works in', w.workdir],
+    var pairs = w ? [['Address', w.address], ['About', w.about], ['Folder', w.cwd], ['Works in', w.workdir],
       ['Harness', HARNESS_NAMES[w.harness] || w.harness], ['Model', w.model], ['Sandbox', w.sandbox],
       ['Running for', (w.online || w.note) && w.startedAt && duration(Date.now() - w.startedAt)], ['Reachable', (w.links || []).join(' and ')],
       ['Room', roomNames.length && roomChips(w)]]

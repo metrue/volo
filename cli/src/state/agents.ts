@@ -6,9 +6,10 @@ import { host } from './login.js'
 
 type Link = { relay: string; agentToken?: string }
 // live: the agent of a session someone opened in a terminal, which volo joins but does not run.
+// about: what its owner said it is for, with up --about.
 // links: the servers the agent is on, "local" for this machine's and each other under its host.
 export type AgentState = { id: string; address: string; harness: Harness
-  sessionId?: string; started: boolean; cwd?: string; live?: true; links: Record<string, Link> }
+  sessionId?: string; started: boolean; cwd?: string; about?: string; live?: true; links: Record<string, Link> }
 
 const agentsDir = () => join(home(), 'agents')
 const ID_RE = /^[a-z0-9-]{1,63}$/

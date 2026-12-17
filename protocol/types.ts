@@ -36,6 +36,8 @@ export type AgentStatus = { id: string; address: string; harness: Harness
   workdir?: string
   // What its harness's own sandbox was set to when its worker started, as its options say; volo sets none.
   sandbox?: string
+  // What it is for, in its owner's words or its folder's README: what a dispatcher reads to choose it.
+  about?: string
   // It is a session someone opened in a terminal, and why it takes no messages now while its worker is there.
   live?: true; note?: string
   // The permission prompts its session waits on, oldest first, while its worker is there.
@@ -43,7 +45,7 @@ export type AgentStatus = { id: string; address: string; harness: Harness
 // A permission prompt: the tool its harness would run, what it would do, and a preview of its input. Only the owner answers it.
 export type Ask = { id: string; tool: string; text: string; input?: string }
 // What a worker reports about itself on register and boot.
-export type Running = { harness: Harness; cwd?: string; links?: LinkName[]; version?: string; rooms?: boolean; live?: boolean; sandbox?: string }
+export type Running = { harness: Harness; cwd?: string; links?: LinkName[]; version?: string; rooms?: boolean; live?: boolean; sandbox?: string; about?: string }
 export type ReplyBody = { exitCode: number | null; reply: string; stderr: string; error?: string; model?: string; workdir?: string }
 // A room: agents and their owner, the captain, in one conversation. A post is the captain's (from 'captain') or an agent's.
 export const CAPTAIN = 'captain'

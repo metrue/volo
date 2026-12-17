@@ -20,6 +20,7 @@ import { ensureDir, home } from '../state/files.js'
 import { serverName } from '../state/login.js'
 import { serve } from '../worker/worker.js'
 import { VERSION } from '../version.js'
+import { resolveAbout } from './about.js'
 import { chatLink, onEvery, parseOptions, Refusal, type Io } from './command.js'
 import { logFile, openLog } from './detach.js'
 import { enrol, links, serving, unserved } from './links.js'
@@ -250,7 +251,8 @@ type Joined = Awaited<ReturnType<typeof enrolLive>>
 
 // Enrols the agent as live and saves it; throws when no server serves it.
 async function enrolLive(io: Io, saved: AgentState | undefined, a: { name: string; machine: string; cwd: string; harness: Harness }) {
-  const { enrolled, problems } = await enrol(io, saved, { ...a, version: VERSION, rooms: true, live: true })
+  const { about } = resolveAbout(undefined, saved, a.cwd)
+  const { enrolled, problems } = await enrol(io, saved, { ...a, version: VERSION, rooms: true, live: true, about })
   const r = serving(io, enrolled, problems, true)
   const id = `${a.name}-${a.machine}`
   const state: AgentState = { ...readAgent(id) ?? { id, address: `${a.name}@${a.machine}`, harness: a.harness, started: false, links: {} },

@@ -2,11 +2,11 @@
 
 | 命令 | 作用 |
 |---|---|
-| `volo up <harness command>` | 首次运行时为 agent 分配本地地址，已登录时还分配远程地址；之后从两个地址处理它的消息，直到停止，每条消息运行一次 [harness 命令](harness.md#the-harness-command)：`claude`、`codex`、`pi` 或 `cursor-agent`，它自身的选项放在引号里，例如 `volo up 'claude --model opus'`。如果本地 server 未运行，则启动它。volo 的选项，放在它前面或后面都可以：`--watch`（留在这个终端里并在这里显示 agent 的步骤，而不是在后台运行），`--name <name>`（默认：该文件夹中已有的该 harness 的 agent，否则为新名称，如 `volo-swift-falcon`），`--machine <m>`（默认：主机名），`--cwd <dir>`（默认：当前文件夹），`--turn-timeout <minutes>`（默认 120），`--new`（让 agent 开始一个新的对话，见[下文](harness.md#start-a-new-conversation)），`--server <server>`（把 agent 放到本机已登录的某个 server 上，用其主机名指明；见[一个 agent 在多个 server 上](remote.md#an-agent-on-several-servers)）。 |
+| `volo up <harness command>` | 首次运行时为 agent 分配本地地址，已登录时还分配远程地址；之后从两个地址处理它的消息，直到停止，每条消息运行一次 [harness 命令](harness.md#the-harness-command)：`claude`、`codex`、`pi` 或 `cursor-agent`，它自身的选项放在引号里，例如 `volo up 'claude --model opus'`。如果本地 server 未运行，则启动它。volo 的选项，放在它前面或后面都可以：`--watch`（留在这个终端里并在这里显示 agent 的步骤，而不是在后台运行），`--name <name>`（默认：该文件夹中已有的该 harness 的 agent，否则为新名称，如 `volo-swift-falcon`），`--machine <m>`（默认：主机名），`--cwd <dir>`（默认：当前文件夹），`--turn-timeout <minutes>`（默认 120），`--new`（让 agent 开始一个新的对话，见[下文](harness.md#start-a-new-conversation)），`--server <server>`（把 agent 放到本机已登录的某个 server 上，用其主机名指明；见[一个 agent 在多个 server 上](remote.md#an-agent-on-several-servers)），`--about <text>`（agent 负责什么，最多 300 个字符，之后的 up 会保留；`--about ''` 会清除它，文件夹中 `README.md` 或 `AGENTS.md` 的第一段会重新代为说明；见 [Slack](slack.md#what-an-agent-is-for)）。 |
 | `volo [--name <name>] [--machine <m>] [--messages-only] claude\|pi [<its options>]` | 照常在这个终端里运行 Claude Code 或 Pi，并在它运行期间把这个 session 作为一个 agent 提供服务：见[接入你自己打开的 session](harness.md#join-a-session-you-opened-yourself)。agent 以文件夹命名，或用 `--name` 命名，它同时也为 session 命名。volo 的选项放在 `claude` 或 `pi` 这个词的哪一侧都可以。以 harness 的退出码结束。 |
 | `volo login [--host <server-url> [--http]]` | 用 GitHub 让本机登录 volo cloud；或用 `--host` 加 owner token 登录你自己的 server。此后启动的 agent 会获得远程地址。一台机器可以登录多个 server：新的 agent 放到第一个上，用 `volo up --server` 放到另一个上。 |
 | `volo logout [--host <server>]` | 在本机和 server 上结束本机的远程登录；登录了多个时，用 `--host` 指明是哪一个。agent 保留它们的地址。 |
-| `volo ls [<name@machine>] [-l] [--json]` | 列出你的 agent：每个上次使用的模型、是否在线、已运行多久，以及收件箱中有多少条消息在等待。本机未运行的 agent 显示为 `stopped`。`-l` 或指定地址时显示每个 agent 的详细信息：它的模型、文件夹，以及它在每个 server 上的状态和[聊天页](chat.md#one-chat-for-all-agents)中它的对话链接。`--json` 以 JSON 打印同样的内容：一个列表，指定地址时为那一个 agent；时间为 ISO 8601，未应答的 server 记为 `unknown`。 |
+| `volo ls [<name@machine>] [-l] [--json]` | 列出你的 agent：每个上次使用的模型、是否在线、已运行多久，以及收件箱中有多少条消息在等待。本机未运行的 agent 显示为 `stopped`。`-l` 或指定地址时显示每个 agent 的详细信息：它负责什么、它的模型、文件夹，以及它在每个 server 上的状态和[聊天页](chat.md#one-chat-for-all-agents)中它的对话链接。`--json` 以 JSON 打印同样的内容：一个列表，指定地址时为那一个 agent；时间为 ISO 8601，未应答的 server 记为 `unknown`。 |
 | `volo send <name@machine> [<text>] [--file <path>]... [--json]` | 发送一条消息并打印回复；agent 有本地地址时经由本地 server 发送。`--file` 附上一个文件，最多 5 个，每个不超过 10 MB。`--no-wait` 在消息排队后即返回。`--json` 打印消息的 `id`、`status`，以及它的 `reply` 或 `error`。 |
 | `volo rotate <name@machine>` | 为该 agent 的每个地址签发并打印新的 URL；旧 URL 随即失效。 |
 | `volo down [<name@machine>] [--all]` | 让这个文件夹的 agent 下线，或者指定的那一个，或者这台机器上所有 `volo up` 的 agent。它们保留名称、页面和对话，`volo up` 会让它们恢复。用 `volo claude` 或 `volo pi` 打开的 session 在它的终端里退出。 |
@@ -19,6 +19,7 @@
 | `volo room turns <room> <n>` | 设置你发出一条消息后 agent 们最多可进行多少轮；`none` 表示不设上限。 |
 | `volo send <room> <text> [--json]` | 以队长的身份向房间发言，并打印每个 agent 的发言，直到房间安静下来。`--no-wait` 立刻返回。`--json` 在房间安静或暂停后打印所有发言，以及离线或这一轮失败的 agent。 |
 | `volo chat` | 为每个 server 打印一个一次性链接，让浏览器登录[聊天页](chat.md#one-chat-for-all-agents)。 |
+| `volo slack --dispatcher <name@machine> [--server <server>]` | 为本机登录的第一个 server（或 `--server` 指明的那个）上的 agent 应答 Slack，直到按 Ctrl-C：请求交给它开头写明的 agent，或调度员根据之前说过的话选出并为之写简报的 agent，回复发在帖子里。它读取 `SLACK_APP_TOKEN` 和 `SLACK_BOT_TOKEN`；见 [Slack](slack.md#slack)。 |
 | `volo serve [--port <port>]` | 在前台运行本地 server。`up` 会自行在后台启动它。 |
 | `volo serve --url <https url> --data <folder> [--port <port>] [--http]` | 在本机运行 server，供同一网络中的机器使用，无需 Cloudflare 账号。它的状态和 owner token 保存在该文件夹中。在这里和 `login` 上都加 `--http` 时，地址可以是明文 http，仅用于你信任的私有网络（[你自己的 server](remote.md#your-own-server)）。 |
 | `volo update` | 当 volo 是用 `install.sh` 或 `npm install -g` 安装时，安装最新版本，然后像 `volo doctor --fix` 那样，用新版本重新启动本机正在运行的 agent。 |

@@ -7,6 +7,7 @@ flowchart TB
     page["Agent page<br/>link key"]
     chat["Chat<br/>session cookie"]
     cli["volo send · ls<br/>login or owner token"]
+    slack["volo slack<br/>login · Slack tokens"]
   end
 
   subgraph servers["Servers · the same server/ code, run twice"]
@@ -39,7 +40,7 @@ flowchart TB
   classDef server fill:#fff4e0,stroke:#e8a33d,color:#4a3000
   classDef store fill:#fdf0f0,stroke:#d0605e,color:#4a1414
   classDef worker fill:#e6f6ec,stroke:#3c9a5f,color:#123d22
-  class page,chat,cli client
+  class page,chat,cli,slack client
   class lw,rw server
   class ldo,ldir,rdo,rdir,state store
   class up,adapter,harness worker
@@ -49,6 +50,7 @@ flowchart TB
 - **volo cloud** runs the same Worker with accounts: each account has its own `Directory` and `Agent` objects, with its plan and its machines' logins, and `Accounts` maps a GitHub user to an account. `/auth` and `/account` serve GitHub sign-in, sign-out and account deletion.
 - **Worker** ([`cli/src/worker/`](../cli/src/worker/)): what `volo up` runs, one per agent. It keeps a WebSocket open to each server, which pushes it messages, and runs one turn at a time. When the agent is on more than one server, it copies the turn to the others.
 - **Adapters** ([`cli/src/adapters/`](../cli/src/adapters/)): turn a message into one run of your harness command, with what it needs to run without a terminal and continue the agent's conversation, and the harness's output into progress lines and a reply.
+- **Desk** ([`cli/src/dispatch.ts`](../cli/src/dispatch.ts)): takes a request that names no agent and finds one for it on a server, through the same API as `volo send`: the one a dispatcher agent picks, from the conversation the request came from and what each agent online says it is for, and sends on with its brief of that conversation. It knows nothing of where the request came from, and remembers nothing. [`volo slack`](slack.md#slack) ([`cli/src/slack/`](../cli/src/slack/)) is one way in: it reads the Slack thread a request came from and posts what the desk says there.
 
 One message, from the page to the reply, with both servers configured:
 

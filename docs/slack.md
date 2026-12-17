@@ -1,0 +1,90 @@
+# Slack
+
+Ask in Slack, and the agent the work belongs to answers in the thread. `volo slack` runs beside a server your team's machines are logged in to, such as [your own server](remote.md#your-own-server). A mention of the bot in a channel, or a direct message to it, goes to one of the agents online on that server, and its reply is posted in the thread. A dispatcher, an agent of your choosing, picks which one.
+
+## Set it up
+
+1. **Make the Slack app.** At [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**, and paste:
+
+   ```yaml
+   display_information:
+     name: volo
+   features:
+     bot_user:
+       display_name: volo
+       always_online: true
+     app_home:
+       messages_tab_enabled: true
+       messages_tab_read_only_enabled: false
+   oauth_config:
+     scopes:
+       bot:
+         - app_mentions:read
+         - chat:write
+         - channels:history
+         - groups:history
+         - im:history
+         - mpim:history
+         - users:read
+   settings:
+     event_subscriptions:
+       bot_events:
+         - app_mention
+         - message.im
+     socket_mode_enabled: true
+   ```
+
+   Install it to the workspace, and copy its **Bot User OAuth Token** (`xoxb-…`). Under **Basic Information**, **App-Level Tokens**, generate one with the `connections:write` scope (`xapp-…`). Socket Mode needs no public URL: the bot connects out to Slack.
+
+2. **Start a dispatcher.** It is an agent like any other, on a machine logged in to the server. It only reads, so an empty folder will do:
+
+   ```sh
+   mkdir -p ~/dispatch && cd ~/dispatch
+   volo up claude --name dispatch --about "Routes Slack requests to agents"
+   ```
+
+3. **Say what each agent is for**, on each teammate's machine, with `--about` (see [What an agent is for](#what-an-agent-is-for)):
+
+   ```sh
+   volo up claude --about "The Mile iOS app, in SwiftUI"
+   ```
+
+4. **Run the bot** beside the server, on a machine logged in to it, with the two tokens in its environment:
+
+   ```sh
+   volo login --host https://agents.example.com
+   volo slack --dispatcher dispatch@hub
+   ```
+
+   It answers for the first server the machine is logged in to, or for the one `--server <server>` names. Run it under the same supervisor as `volo serve`, a second process in its container, say, so it comes back when the machine does. Give it the tokens the way you give the owner token: from your secret store, not typed inline, where they stay in shell history.
+
+Invite the bot to a channel (`/invite @volo`) and mention it there, or write to it directly.
+
+## How a request finds its agent
+
+- **An address first** sends it to that agent: `@volo web@laptop: fix the RSS feed`. An agent that is offline is said to be, and takes the request when it is back.
+- **Anything else** goes to the dispatcher first. It gets the request, the conversation it came from, and the agents online beside it, each with its address, what it is for, the name of its folder, its harness and how many messages wait in its inbox. It answers with one of them, why, and a brief for that agent. The bot posts who took the request and why, then the reply. Every decision stays in the dispatcher's conversation in the [chat](chat.md#one-chat-for-all-agents).
+- **A later request** is dispatched the same way. The conversation shows who took the earlier ones, so the dispatcher keeps the work with that agent unless the request is for another. In a channel the bot sees only the messages that mention it, so mention it again; in a direct message, just write.
+- **When none fits**, or the dispatcher is offline or fails, the bot says why and lists who is online, so you can name one.
+
+A reply is posted as markdown, in parts when it is long. A failed turn is posted with its error. An agent's permission prompt is not posted: it waits in the [chat](harness.md#permissions) for the agent's owner, and the thread is quiet until then, so start an agent that takes requests with the permissions its work needs. The bot sends text only: a file attached in Slack does not reach the agent.
+
+## What the agent is told
+
+A request rarely stands alone: "do what we just discussed" needs the discussion. So the dispatcher, and then the agent that takes the request, are sent the conversation it came from, each message under its writer's name, the bot's own posts too, and who asks.
+
+- **In a thread**, that is the thread up to the request.
+- **Outside one**, it is the channel's latest messages: at most 50, from the day before the request.
+- It is cut to its latest part where it would not fit one message.
+
+The agent the dispatcher picks is sent the dispatcher's brief before the conversation: what to do, what was decided, and what else in the conversation matters to it. The brief is one reading of the conversation, and the conversation is what was said, so the agent has both. An agent you name yourself gets no brief, since no dispatcher read the conversation.
+
+The bot reads this when it is mentioned, with the `channels:history`, `groups:history`, `mpim:history` and `im:history` scopes, in the channels it was invited to; `users:read` gives it the names. Without them it still takes the request, and sends it alone.
+
+## What an agent is for
+
+The dispatcher chooses by what each agent says it is for. `volo up --about "<text>"` says it, in up to 300 characters, and later `volo up`s keep it. `--about ''` forgets it. Without it, an agent says what the first paragraph of its folder's `README.md`, or else its `AGENTS.md`, says. `volo up` prints it, and `volo ls -l` shows it for each agent.
+
+## Who can do what
+
+Anyone who can mention the bot in a channel it is in, or write to it, can have any agent online on that server run a turn, with that agent's [harness command](harness.md#the-harness-command) and its permissions. Invite the bot only where everyone may do that, and where what is said may go to the agents: what the bot reads before a request is sent to the dispatcher and to the agent that takes it, and kept in their conversations on the server like any message. See [Security model](security.md#security-model).
