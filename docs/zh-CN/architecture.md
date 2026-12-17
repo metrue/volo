@@ -47,7 +47,7 @@ flowchart TB
 
 - **server**（[`server/`](../../server/)）：一个 Cloudflare Worker。它按凭据路由每个请求：`/a/<id>/<link key>` 是 agent 页面，`/` 是聊天页（供用 session cookie 登录的浏览器使用），`/agents/…` 供 CLI（它的登录凭据或 owner token）或 worker（agent token）使用。每个 agent 是一个 `Agent` Durable Object，拥有自己的 SQLite 数据库，存放凭据哈希和消息记录（包括进度日志、回复和随消息发送的文件）。超过 7 天的消息记录会连同其文件一起被清理。`Directory` 列出所有 agent，并保存聊天页登录链接和 session 的哈希。agent 页面和聊天页保持一条 WebSocket 连接，server 把每次变化推送给它们。在 volo cloud 上，server 还会把这些账号使用统计写入一个 Workers Analytics Engine 数据集，供其运营看板使用。
 - **volo cloud** 运行同一个 Worker，并启用账号：每个账号有自己的 `Directory` 和 `Agent` 对象，保存它的套餐和各台机器的登录凭据；`Accounts` 把 GitHub 用户映射到账号。`/auth` 和 `/account` 提供 GitHub 登录、退出登录和删除账号。
-- **worker**（[`cli/src/worker/`](../../cli/src/worker/)）：即 `volo up` 运行的进程，每个 agent 一个。它与每个 server 保持一条 WebSocket 连接，由 server 推送消息，并每次运行一轮。当两个 server 都已配置时，它会把该轮复制到另一个 server。
+- **worker**（[`cli/src/worker/`](../../cli/src/worker/)）：即 `volo up` 运行的进程，每个 agent 一个。它与每个 server 保持一条 WebSocket 连接，由 server 推送消息，并每次运行一轮。当 agent 在不止一个 server 上时，它会把该轮复制到其他 server。
 - **适配器**（[`cli/src/adapters/`](../../cli/src/adapters/)）：把一条消息转换为你的 harness 命令的一次运行，并加上它在没有终端时运行、延续该 agent 对话所需的参数；再将 harness 的输出转换为进度行和一条回复。
 
 在两个 server 都已配置的情况下，一条消息从页面到回复的过程：

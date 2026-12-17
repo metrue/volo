@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { isPermanent, type ServerClient, type ServerError } from '../servers/client.js'
 import { readOutbox, writeOutbox, type OutboxEntry } from '../state/agents.js'
-import type { CopyBody, LinkName } from '../protocol/types.js'
+import type { CopyBody } from '../protocol/types.js'
 
-type Link = { name: LinkName; agentToken: string; client: Pick<ServerClient, 'copy'> }
+type Link = { name: string; agentToken: string; client: Pick<ServerClient, 'copy'> }
 
-// Copies turns to a server that did not run them: a finished turn to the worker's other server, and a turn typed in the
+// Copies turns to a server that did not run them: a finished turn to the worker's other servers, and a turn typed in the
 // terminal or a line between turns to every server. A copy waits in the outbox while its server is unreachable, until
 // it answers again.
 export class Mirror {
@@ -14,7 +14,7 @@ export class Mirror {
   private flushing = new Set<Link>()
   private sending = new Set<Promise<void>>()
   // Until when each server refuses turns typed in the terminal: the account copied all its plan allows today.
-  private full = new Map<LinkName, number>()
+  private full = new Map<string, number>()
 
   constructor(private id: string, private log: (line: string) => void,
     private unlessAborted: <T>(p: Promise<T>) => Promise<T | 'abort'>) {}

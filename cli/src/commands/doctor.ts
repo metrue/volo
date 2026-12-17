@@ -4,7 +4,7 @@ import { getAdapter, loginNeeded, type Adapter } from '../adapters/index.js'
 import { fetchTrusting, ServerError } from '../servers/client.js'
 import { forgetWorker, NOT_RUNNING, workerRecords } from '../servers/local.js'
 import { listAgents } from '../state/agents.js'
-import { isCloud, loginCommand, serverName, remoteLogin } from '../state/login.js'
+import { isCloud, loginCommand, logins, serverName } from '../state/login.js'
 import { newer, VERSION } from '../version.js'
 import { downloads, localServer, newClient, onPath, parseOptions, printJson, type Io } from './command.js'
 import { restart, type Older } from './restart.js'
@@ -17,14 +17,12 @@ const MARKS = { ok: '✓', problem: '✗', note: '-' }
 
 export async function doctor(argv: string[], io: Io): Promise<number> {
   const { values } = parseOptions(argv, { fix: { type: 'boolean' }, json: { type: 'boolean' } })
-  const login = remoteLogin(io.env)
   // First, so the checks after it see what a fix left.
   const workers = await checkWorkers(io, values.fix ?? false)
-  const [version, local, remote, agents] = await Promise.all([checkVersion(io), checkLocalServer(io),
-    login ? checkServer(io, serverName(login.relay, io.env), login.relay, login.ownerToken, isCloud(login.relay, io.env)
-      ? 'It is updated with each release; try again in a few minutes.' : 'Restart it with this version.')
-      : note('not logged in to a remote server'), checkAgents(io)])
-  const lines = [...version, ...workers, local, remote, ...agents]
+  const [version, local, agents, ...others] = await Promise.all([checkVersion(io), checkLocalServer(io), checkAgents(io),
+    ...logins(io.env).map((l) => checkServer(io, serverName(l.relay, io.env), l.relay, l.ownerToken, isCloud(l.relay, io.env)
+      ? 'It is updated with each release; try again in a few minutes.' : 'Restart it with this version.'))])
+  const lines = [...version, ...workers, local, ...(others.length ? others : [note('not logged in to a remote server')]), ...agents]
   const failed = lines.some((l) => l.result === 'problem')
   if (values.json) printJson(io, { ok: !failed, checks: lines })
   else for (const l of lines) io.stdout(`${MARKS[l.result]} ${l.text}\n${l.fix ? `  ${l.fix}\n` : ''}`)

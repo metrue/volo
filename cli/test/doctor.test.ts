@@ -8,7 +8,7 @@ import type { Io } from '../src/commands/command.js'
 import { ServerError } from '../src/servers/client.js'
 import { NOT_RUNNING } from '../src/servers/local.js'
 import { writeAgent } from '../src/state/agents.js'
-import { writeConfig } from '../src/state/login.js'
+import { writeLogins } from '../src/state/login.js'
 import { VERSION } from '../src/version.js'
 
 const REMOTE = 'https://server.test', LOCAL = { url: 'http://localhost:8787', ownerToken: 'LOCAL-OWNER' }
@@ -65,13 +65,19 @@ async function run(argv: string[], o: { local?: Server; remote?: Server; restart
 }
 
 test('a healthy machine passes every check', async () => {
-  writeConfig({ relay: REMOTE, ownerToken: 'O' })
+  writeLogins([{ relay: REMOTE, ownerToken: 'O' }])
   writeAgent({ id: 'a-m', address: 'a@m', harness: 'claude', started: false, cwd: home, links: {} })
   harness('claude')
   const { code, out } = await run([], { local: { version: VERSION }, remote: { version: VERSION } })
   expect(out).toBe(`✓ volo ${VERSION}, the latest release\n✓ the local server (${LOCAL.url}) runs ${VERSION}\n` +
     `✓ ${REMOTE} runs ${VERSION}\n✓ a@m (claude)\n`)
   expect(code).toBe(0)
+})
+
+test('each server the machine is logged in to is checked', async () => {
+  writeLogins([{ relay: REMOTE, ownerToken: 'O' }, { relay: 'https://other.test', ownerToken: 'P' }])
+  const { out } = await run([], { local: { version: VERSION }, remote: { version: VERSION } })
+  expect(out).toContain(`✓ ${REMOTE} runs ${VERSION}\n✓ https://other.test runs ${VERSION}\n`)
 })
 
 test('an older CLI is told to update; an unknown latest release is only noted', async () => {
@@ -154,7 +160,7 @@ test.each([
   [{ error: new ServerError(503) }, `✗ ${REMOTE} is over its Cloudflare free-tier limit until 00:00 UTC`],
   [{ error: new Error('fetch failed') }, `✗ ${REMOTE} does not answer: fetch failed`],
 ])('the remote server: %o', async (remote, line) => {
-  writeConfig({ relay: REMOTE, ownerToken: 'O' })
+  writeLogins([{ relay: REMOTE, ownerToken: 'O' }])
   const { code, out } = await run([], { remote })
   expect(out).toContain(line)
   expect(code).toBe(1)

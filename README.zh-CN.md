@@ -23,11 +23,11 @@ cd ~/code/app && volo up claude --name app
 ```text
 $ volo ls app@laptop
 app@laptop
-  harness:  claude
-  folder:   /Users/you/code/app
-  status:   online, up 5s, 0 in inbox
-  local:    online  http://localhost:8787/#app-laptop
-  remote:   online  https://my.volo.science/#app-laptop
+  harness:         claude
+  folder:          /Users/you/code/app
+  status:          online, up 5s, 0 in inbox
+  local:           online  http://localhost:8787/#app-laptop
+  my.volo.science: online  https://my.volo.science/#app-laptop
 ```
 
 在手机上打开远程链接就能和它聊天，也可以在终端或脚本里给它发消息。它的地址就像一个 API：`$AGENT_KEY` 是 agent 页面 URL 的最后一段，由它第一次 `volo up` 打印出来。

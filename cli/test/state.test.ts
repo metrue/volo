@@ -8,8 +8,8 @@ vi.mock('node:fs', async (orig) => {
   const fs = await orig<typeof import('node:fs')>()
   return { ...fs, renameSync: (a: string, b: string) => { if (failRename.on) throw new Error('rename failed'); fs.renameSync(a, b) } }
 })
-import { listAgents, readAgent, removeAgent, writeAgent, type AgentState } from '../src/state/agents.js'
-import { readConfig, remoteLogin, removeConfig, writeConfig } from '../src/state/login.js'
+import { listAgents, readAgent, readOutbox, removeAgent, writeAgent, writeOutbox, type AgentState } from '../src/state/agents.js'
+import { logins, writeLogins } from '../src/state/login.js'
 import { localOwnerToken, localServerUrl, serverDir } from '../src/state/server.js'
 
 let home: string
@@ -17,14 +17,38 @@ beforeEach(() => { home = join(mkdtempSync(join(tmpdir(), 'volo-')), 'home'); pr
 afterEach(() => { delete process.env.VOLO_HOME })
 
 const mode = (p: string) => statSync(p).mode & 0o777
-const agent: AgentState = { id: 'a-1', address: 'a@m', harness: 'claude', started: false, links: { remote: { relay: 'https://r', agentToken: 'AT' } } }
+const agent: AgentState = { id: 'a-1', address: 'a@m', harness: 'claude', started: false, links: { r: { relay: 'https://r', agentToken: 'AT' } } }
 
-test('writeConfig creates the file with mode 0600 inside a 0700 dir', () => {
-  expect(readConfig()).toBeUndefined()
-  writeConfig({ relay: 'https://r', ownerToken: 't' })
+test('writeLogins creates the file with mode 0600 inside a 0700 dir', () => {
+  expect(logins()).toEqual([])
+  writeLogins([{ relay: 'https://r', ownerToken: 't' }])
   expect(mode(home)).toBe(0o700)
   expect(mode(join(home, 'config.json'))).toBe(0o600)
-  expect(readConfig()).toEqual({ relay: 'https://r', ownerToken: 't' })
+  expect(logins()).toEqual([{ relay: 'https://r', ownerToken: 't' }])
+})
+
+test('the first login is saved as the one login was, and the others beside it', () => {
+  const first = { relay: 'https://r', ownerToken: 't' }, second = { relay: 'https://s', ownerToken: 'u' }
+  writeLogins([first])
+  expect(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'))).toEqual(first)
+  writeLogins([first, second])
+  expect(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'))).toEqual({ ...first, others: [second] })
+  expect(logins()).toEqual([first, second])
+})
+
+test('an agent saved with one other server, as "remote", is read with it under its host; written so, the copies waiting for it follow', () => {
+  const body = { sourceId: 's', text: 'hi', createdAt: 1, origin: 'local' as const }
+  const file = join(home, 'agents', 'a-1.json'), before = { local: { relay: 'http://localhost:8787', agentToken: 'L' }, remote: { relay: 'https://server.test', agentToken: 'AT' } }
+  writeAgent({ ...agent, links: before })
+  writeOutbox('a-1', [{ link: 'remote', body }, { link: 'local', body }])
+  const links = { local: before.local, 'server.test': before.remote }
+  expect(readAgent('a-1')?.links).toEqual(links)
+  expect(listAgents()[0].links).toEqual(links)
+  expect(JSON.parse(readFileSync(file, 'utf8')).links).toEqual(before)
+  expect(readOutbox('a-1')[0].link).toBe('remote')
+  writeAgent(readAgent('a-1')!)
+  expect(JSON.parse(readFileSync(file, 'utf8')).links).toEqual(links)
+  expect(readOutbox('a-1')).toEqual([{ link: 'server.test', body }, { link: 'local', body }])
 })
 
 test('readAgent returns undefined for a missing agent and round-trips a written one', () => {
@@ -59,11 +83,11 @@ test('writeAgent removes its temp file when the rename step fails', () => {
 
 test('listAgents skips a corrupt agent file; single reads throw naming the path but not the content', () => {
   writeAgent(agent)
-  writeConfig({ relay: 'https://r', ownerToken: 'SECRET-TOKEN' })
+  writeLogins([{ relay: 'https://r', ownerToken: 'SECRET-TOKEN' }])
   writeFileSync(join(home, 'agents', 'bad.json'), '{"ownerToken":"SECRET-TOKEN"')
   writeFileSync(join(home, 'config.json'), '{"ownerToken":"SECRET-TOKEN"')
   expect(listAgents()).toEqual([agent])
-  for (const [fn, file] of [[() => readAgent('bad'), join(home, 'agents', 'bad.json')], [readConfig, join(home, 'config.json')]] as const) {
+  for (const [fn, file] of [[() => readAgent('bad'), join(home, 'agents', 'bad.json')], [() => logins(), join(home, 'config.json')]] as const) {
     const err = (() => { try { fn() } catch (e) { return e as Error } })()
     expect(err?.message).toContain(file)
     expect(err?.message).not.toContain('SECRET')
@@ -72,7 +96,7 @@ test('listAgents skips a corrupt agent file; single reads throw naming the path 
 
 test('traversal ids are rejected before any path is built', () => {
   const outside = join(home, 'x.json')
-  writeConfig({ relay: 'r', ownerToken: 't' })
+  writeLogins([{ relay: 'r', ownerToken: 't' }])
   expect(() => readAgent('../x')).toThrow('invalid agent id')
   expect(() => removeAgent('../config')).toThrow('invalid agent id')
   expect(() => writeAgent({ ...agent, id: '../x' })).toThrow('invalid agent id')
@@ -83,18 +107,17 @@ test('traversal ids are rejected before any path is built', () => {
 test('an existing 0755 directory is tightened to 0700', () => {
   mkdirSync(home, { mode: 0o755 })
   chmodSync(home, 0o755)
-  writeConfig({ relay: 'r', ownerToken: 't' })
+  writeLogins([{ relay: 'r', ownerToken: 't' }])
   expect(mode(home)).toBe(0o700)
 })
 
-test('removeConfig deletes only config.json and reports whether there was one', () => {
-  expect(removeConfig()).toBe(false)
-  writeConfig({ relay: 'https://r', ownerToken: 't' })
+test('writeLogins with none deletes only config.json', () => {
+  writeLogins([])
+  writeLogins([{ relay: 'https://r', ownerToken: 't' }])
   writeAgent(agent)
-  expect(removeConfig()).toBe(true)
-  expect(readConfig()).toBeUndefined()
+  writeLogins([])
+  expect(existsSync(join(home, 'config.json'))).toBe(false)
   expect(readAgent('a-1')).toEqual(agent)
-  expect(removeConfig()).toBe(false)
 })
 
 test('localOwnerToken creates a 0600 token once and returns the same one after', () => {
@@ -106,11 +129,11 @@ test('localOwnerToken creates a 0600 token once and returns the same one after',
   expect(localOwnerToken()).toBe(t)
 })
 
-test('remoteLogin ignores a login to the local server', () => {
-  writeConfig({ relay: 'http://localhost:8787', ownerToken: 't' })
-  expect(remoteLogin({})).toBeUndefined()
-  writeConfig({ relay: 'https://r', ownerToken: 't' })
-  expect(remoteLogin({})).toEqual({ relay: 'https://r', ownerToken: 't' })
+test('logins ignores a login to the local server', () => {
+  writeLogins([{ relay: 'http://localhost:8787', ownerToken: 't' }])
+  expect(logins({})).toEqual([])
+  writeLogins([{ relay: 'https://r', ownerToken: 't' }])
+  expect(logins({})).toEqual([{ relay: 'https://r', ownerToken: 't' }])
 })
 
 test('VOLO_SERVER_PORT, or VOLO_RELAY_PORT, its old name, changes the local server url', () => {

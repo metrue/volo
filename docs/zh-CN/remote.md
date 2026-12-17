@@ -84,11 +84,11 @@ volo up 'codex -s workspace-write' --name build --cwd ~/srv/app     # on a machi
 agent:  app@laptop   (claude)
 cwd:    /Users/you/code/app
 this agent's own page:
-  local:  http://localhost:8787/a/app-laptop/…
-  remote: https://my.volo.science/a/app-laptop/…
+  local:           http://localhost:8787/a/app-laptop/…
+  my.volo.science: https://my.volo.science/a/app-laptop/…
 this agent in the chat:
-  local:  http://localhost:8787/#app-laptop
-  remote: https://my.volo.science/#app-laptop
+  local:           http://localhost:8787/#app-laptop
+  my.volo.science: https://my.volo.science/#app-laptop
 ```
 
 已在本地运行过的 agent 会在下次 `up` 时获得远程地址；其本地 URL 保持不变，且只打印新的 URL。
@@ -96,6 +96,20 @@ this agent in the chat:
 在手机上打开远程聊天页并添加到主屏幕。浏览器第一次打开它时，用 `volo chat` 打印的链接登录，在 volo cloud 上也可用 GitHub 登录。在任意已登录的机器上，`volo ls` 列出所有机器上的所有 agent，`volo send build@home-box "…"` 可向其中任何一个发送消息。
 
 在每台机器上运行 `volo up`，以保持其 agent 可访问。在 systemd 这样的服务管理器下，用 `volo up --watch`，它会留在前台。
+
+## 一个 agent 在多个 server 上
+
+一台机器可以登录不止一个 server，比如 volo cloud 和你团队的 server。每次 `volo login` 增加一个，`volo logout --host <server>` 退出一个。新的 agent 仍然放到第一次登录的 server 上。要把 agent 放到另一个 server 上，启动它时用该 server 的主机名指明：
+
+```sh
+volo login --host https://agents.example.com
+volo up claude --name app --server agents.example.com
+```
+
+- **`--server` 是增加。** 用 `--server` 启动的新 agent 放到指明的 server 上，而不是第一次登录的那个。已经在其他 server 上的 agent 保留它们，并多出这一个。之后的 `volo up` 不需要 `--server`：agent 保留它的 server。
+- **到处都是同一个对话。** agent 仍然只有一个 session。来自它任一 server 的消息都在其中运行，每一轮都会复制到其他 server。agent 所在的任何 server 的运营者都能读到它的整个对话，所以某个 server 不该看到的工作，请在同一文件夹里用另一个 `--name` 再启动一个 agent。
+- **房间。** 一个房间只在一个 server 上，一个 agent 同时只在一个房间里。`volo room add` 在第一次登录的 server 上新建房间，`--server <server>` 则建在另一个上。
+- **离开一个 server。** `volo rm app@laptop --server agents.example.com` 会停止该 agent，并只在那个 server 上删除它及其对话。`volo up` 会在其余 server 上重新启动它。除本机自己的 server 外，agent 至少留在一个 server 上。
 
 # 两个地址如何协同工作
 

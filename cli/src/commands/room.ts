@@ -3,7 +3,7 @@ import { duration, iso } from '../protocol/time.js'
 import type { RoomState } from '../protocol/types.js'
 import { notFound, ServerError } from '../servers/client.js'
 import { serverName } from '../state/login.js'
-import { olderServer, parseOptions, printJson, Refusal, servers, UsageError, type Io, type OwnedServer } from './command.js'
+import { loggedIn, olderServer, parseOptions, printJson, Refusal, servers, UsageError, type Io, type OwnedServer } from './command.js'
 
 const where = (r: OwnedServer, io: Io) => (r.name === 'local' ? 'on this machine' : `on ${serverName(r.url, io.env)}`)
 
@@ -74,17 +74,21 @@ async function list(io: Io, json: boolean): Promise<number> {
   return 0
 }
 
-// A room is made on the remote server when this machine is logged in to one, so it is guided from anywhere, and on this
-// machine's otherwise. One that exists stays where it is, and an agent in a room on the other server is not moved into a second.
-async function add(io: Io, name: string, named: string[]): Promise<number> {
+// A room is made on the server named, or on the first login when this machine is logged in, so it is guided from
+// anywhere, and on this machine's otherwise. One that exists stays where it is, and an agent in a room on another server
+// is not moved into a second.
+async function add(io: Io, name: string, named: string[], on?: string): Promise<number> {
   if (!named.length) throw new UsageError('room add takes the room, then the agents to move into it')
+  const to = on === undefined ? undefined : loggedIn(on, io).name
   const held = await Promise.all((await servers(io)).map(async (server) => ({ server, rooms: await roomsOn(server, io) })))
   const home = held.find((h) => h.rooms.some((s) => s.name === name))
-  const { server } = home ?? held.find((h) => h.server.name === 'remote') ?? held[0]
+  const chosen = held.find((h) => h.server.name === to)
+  if (home && chosen && home !== chosen) throw new Refusal(`The room ${name} is ${where(home.server, io)}, and a room stays on its server.`)
+  const { server } = home ?? chosen ?? held.find((h) => h.server.name !== 'local') ?? held[0]
   const agents = resolve(named, await server.client.list(server.owner))
   if ('unknown' in agents) {
     throw new Refusal(`${agents.unknown} has no address ${where(server, io)}, where the room ${home ? 'is' : 'is made'}; "volo ls -l" shows each ` +
-      `agent's addresses${server.name === 'remote' ? ', and an agent started before "volo login" gets one there once it is restarted' : ''}.`)
+      `agent's addresses${server.name === 'local' ? '' : `, and "volo up <harness command> --server ${server.name}" in its folder gives it one there`}.`)
   }
   for (const other of held) for (const s of other.server === server ? [] : other.rooms) {
     const taken = s.agents.find((a) => agents.some((x) => x.id === a.id))
@@ -121,12 +125,13 @@ async function change(io: Io, name: string, what: { turns?: number | null; pause
 }
 
 export async function room(argv: string[], io: Io): Promise<number> {
-  const { values, positionals: [verb, name, ...rest] } = parseOptions(argv, { json: { type: 'boolean' } }, true)
+  const { values, positionals: [verb, name, ...rest] } = parseOptions(argv, { json: { type: 'boolean' }, server: { type: 'string' } }, true)
   if (verb === undefined) return list(io, values.json === true)
   if (!['add', 'rm', 'pause', 'resume', 'turns'].includes(verb)) throw new UsageError(`room has no "${verb}"`)
   if (!name || !NAME_RE.test(name)) throw new UsageError('a room\'s name is 1-31 characters of a-z, 0-9 and -, starting with a letter or digit')
   if (rest.some((a) => !NAMED.test(a)) && verb !== 'turns') throw new UsageError('agents are named like api or api@machine')
-  if (verb === 'add') return add(io, name, rest)
+  if (values.server !== undefined && verb !== 'add') throw new UsageError('--server says where "room add" makes a room')
+  if (verb === 'add') return add(io, name, rest, values.server)
   if (verb === 'rm') return rm(io, name, rest)
   if (verb === 'turns') {
     const turns = rest[0] === 'none' ? null : Number(rest[0])

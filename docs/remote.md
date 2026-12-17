@@ -84,11 +84,11 @@ volo up 'codex -s workspace-write' --name build --cwd ~/srv/app     # on a machi
 agent:  app@laptop   (claude)
 cwd:    /Users/you/code/app
 this agent's own page:
-  local:  http://localhost:8787/a/app-laptop/…
-  remote: https://my.volo.science/a/app-laptop/…
+  local:           http://localhost:8787/a/app-laptop/…
+  my.volo.science: https://my.volo.science/a/app-laptop/…
 this agent in the chat:
-  local:  http://localhost:8787/#app-laptop
-  remote: https://my.volo.science/#app-laptop
+  local:           http://localhost:8787/#app-laptop
+  my.volo.science: https://my.volo.science/#app-laptop
 ```
 
 An agent you already ran locally gains its remote address on its next `up`; its local URL stays the same, and it prints only the new one.
@@ -96,6 +96,20 @@ An agent you already ran locally gains its remote address on its next `up`; its 
 Open the remote chat on your phone and add it to your home screen. A browser opening it for the first time signs in with a link from `volo chat`, or on volo cloud with GitHub. From any logged-in machine, `volo ls` lists every agent on every machine, and `volo send build@home-box "…"` messages any of them.
 
 Run `volo up` on each machine to keep its agents reachable. Under a service manager such as systemd, use `volo up --watch`, which stays in the foreground.
+
+## An agent on several servers
+
+A machine can be logged in to more than one server, say volo cloud and a server of your team. Each `volo login` adds one, and `volo logout --host <server>` leaves one. New agents still go on the first login. To put an agent on another server, name the server by its host when you start the agent:
+
+```sh
+volo login --host https://agents.example.com
+volo up claude --name app --server agents.example.com
+```
+
+- **`--server` adds.** A new agent started with `--server` goes on the servers named, in place of the first login. An agent that is already on other servers keeps them and gains this one. Later `volo up`s need no `--server`: the agent keeps its servers.
+- **One conversation everywhere.** The agent still has one session. A message from any of its servers runs in it, and each turn is copied to the others. Whoever runs a server the agent is on can read its whole conversation, so for work that one server must not see, start a second agent in the same folder under another `--name`.
+- **Rooms.** A room is on one server, and an agent is in one room at a time. `volo room add` makes a new room on the first login, and `--server <server>` makes it on another.
+- **Leaving a server.** `volo rm app@laptop --server agents.example.com` stops the agent and deletes it, with its conversation, on that server alone. `volo up` starts it again on the others. An agent stays on at least one server beside its machine's own.
 
 # How the two addresses work together
 

@@ -13,7 +13,7 @@ import { processes, type Event, type Open } from '../src/worker/turn.js'
 import { ServerError } from '../src/servers/client.js'
 import type { RunResult } from '../src/process.js'
 import { MAX_TEXT_BYTES, utf8Bytes } from '../src/protocol/limits.js'
-import type { Ask, CopyBody, LinkName, Message, ReplyBody } from '../src/protocol/types.js'
+import type { Ask, CopyBody, Message, ReplyBody } from '../src/protocol/types.js'
 
 let home: string
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'volo-d-')); process.env.VOLO_HOME = home })
@@ -33,7 +33,7 @@ function setup(steps: Step[], runs: RunStep[], opts: Opts = {}) {
   const ac = new AbortController()
   const adapter = opts.adapter ?? getAdapter('claude')
   const state: AgentState = { id: 'a-m', address: 'a@m', harness: 'claude',
-    sessionId: adapter.newSession().sessionId, started: false, links: { remote: { relay: 'r', agentToken: 'AT' } } }
+    sessionId: adapter.newSession().sessionId, started: false, links: { cloud: { relay: 'r', agentToken: 'AT' } } }
   writeAgent(state)
   const saved = readAgent('a-m')
   const logs: string[] = []
@@ -83,7 +83,7 @@ function setup(steps: Step[], runs: RunStep[], opts: Opts = {}) {
   }
   const cwd = opts.cwd ?? '/work', log = (l: string) => { logs.push(l) }
   const go = () => serve({
-    links: [{ name: 'remote', client: client as never, agentToken: 'AT' }], state, cwd, signal: ac.signal, log,
+    links: [{ name: 'cloud', client: client as never, agentToken: 'AT' }], state, cwd, signal: ac.signal, log,
     sleep: async (ms) => { sleeps.push(ms) },
     open: opts.open ?? processes({ adapter, state, options: [], adopt: opts.adopt, cwd, scratchDir: join(home, 'scratch'), turnTimeoutMs: 1234,
       log, run: run as never }),
@@ -370,7 +370,7 @@ test('the real default sleep keeps the process alive while backing off (no injec
     import { processes } from './worker/turn.js'
     import { getAdapter } from './adapters/index.js'
     const state = { id: 'a-m', address: 'a@m', harness: 'claude', started: false, links: {} }, log = (l) => console.log(l)
-    const r = await serve({ links: [{ name: 'remote', client: new ServerClient('http://127.0.0.1:1'), agentToken: 'T' }],
+    const r = await serve({ links: [{ name: 'cloud', client: new ServerClient('http://127.0.0.1:1'), agentToken: 'T' }],
       state, cwd: '.', signal: new AbortController().signal, log,
       open: processes({ adapter: getAdapter('claude'), state, options: [], cwd: '.', scratchDir: '.', turnTimeoutMs: 1000, log }) })
     console.log('worker returned ' + r)`)
@@ -456,13 +456,13 @@ test('a first turn that is killed is retried under a fresh session id, since Cla
 
 test('saving the session keeps the agent token another up wrote to disk while the worker ran', async () => {
   const t = setup([msg('m1', 'a')], [async () => {
-    writeAgent({ ...t.state, links: { remote: { relay: 'r', agentToken: 'NEWER' } } })
+    writeAgent({ ...t.state, links: { cloud: { relay: 'r', agentToken: 'NEWER' } } })
     return ok('hi')
   }])
-  t.state.links.remote!.agentToken = 'AT'
+  t.state.links.cloud!.agentToken = 'AT'
   writeAgent(t.state)
   await t.go()
-  expect(readAgent('a-m')).toMatchObject({ links: { remote: { agentToken: 'NEWER' } }, started: true, sessionId: t.state.sessionId })
+  expect(readAgent('a-m')).toMatchObject({ links: { cloud: { agentToken: 'NEWER' } }, started: true, sessionId: t.state.sessionId })
 })
 
 test('an agent file removed during a turn is not recreated, and the reply is still sent', async () => {
@@ -482,9 +482,9 @@ test('an unreadable agent file is logged and left as it is', async () => {
 
 test('the worker never writes its in-memory copy of the agent token', async () => {
   const t = setup([msg('m1', 'a')], [ok('hi')])
-  t.state.links.remote!.agentToken = 'STALE'
+  t.state.links.cloud!.agentToken = 'STALE'
   await t.go()
-  expect(readAgent('a-m')).toMatchObject({ links: { remote: { agentToken: 'AT' } }, started: true })
+  expect(readAgent('a-m')).toMatchObject({ links: { cloud: { agentToken: 'AT' } }, started: true })
 })
 
 const toolUse = (name: string, input: object) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } })
@@ -536,30 +536,32 @@ test('a connection that cannot take progress costs only the log: one notice, no 
 const until = async (cond: () => boolean) => { for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 10)) }
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-// Two servers: each fake link serves its steps, then answers pongs until every link is done and the worker is idle.
+// A server for each name in steps: each fake link serves its steps, then answers pongs until every link is done and the
+// worker is idle.
 type LinkStep = Message | Error | (() => Promise<Message>)
-function setupLinks(steps: Record<LinkName, LinkStep[]>, runs: RunStep[],
+function setupLinks(steps: Record<string, LinkStep[]>, runs: RunStep[],
   o: { copyErrors?: number; copyError?: Error; slowCopyOf?: string; copyHangs?: boolean; revive?: () => Promise<void>
-    takenOver?: LinkName; cwd?: string } = {}) {
+    takenOver?: string; cwd?: string } = {}) {
   const ac = new AbortController()
+  const names = Object.keys(steps)
+  const each = <T>(make: () => T): Record<string, T> => Object.fromEntries(names.map((n) => [n, make()]))
   const adapter = getAdapter('claude')
   const state: AgentState = { id: 'a-m', address: 'a@m', harness: 'claude', sessionId: adapter.newSession().sessionId, started: false,
-    links: { local: { relay: 'l', agentToken: 'LT' }, remote: { relay: 'r', agentToken: 'RT' } } }
+    links: { local: { relay: 'l', agentToken: 'LT' }, cloud: { relay: 'r', agentToken: 'RT' } } }
   writeAgent(state)
   const events: string[] = []
-  const copies: Record<LinkName, CopyBody[]> = { local: [], remote: [] }
-  const progress: Record<LinkName, Array<{ mid: string; lines: string[] }>> = { local: [], remote: [] }
-  const replies: Record<LinkName, Array<{ mid: string; body: ReplyBody }>> = { local: [], remote: [] }
+  const copies = each<CopyBody[]>(() => [])
+  const progress = each<Array<{ mid: string; lines: string[] }>>(() => [])
+  const replies = each<Array<{ mid: string; body: ReplyBody }>>(() => [])
   const stdins: string[] = []
   let copyErrors = o.copyErrors ?? 0
   let running = 0
   // Every turn has its reply, and a link replied to asks again only once its turn's copies are over.
-  const lastReply = { local: -1, remote: -1 }, lastAsk = { local: -1, remote: -1 }
-  const done = () => steps.local.length === 0 && steps.remote.length === 0 && runs.length === 0 && running === 0 &&
-    replies.local.length + replies.remote.length === stdins.length &&
-    lastAsk.local > lastReply.local && lastAsk.remote > lastReply.remote && readOutbox('a-m').length === 0
-  const replaced = { local: new AbortController(), remote: new AbortController() }
-  const link = (name: LinkName): Link => ({
+  const lastReply = each(() => -1), lastAsk = each(() => -1)
+  const done = () => names.every((n) => steps[n].length === 0 && lastAsk[n] > lastReply[n]) && runs.length === 0 && running === 0 &&
+    names.reduce((sum, n) => sum + replies[n].length, 0) === stdins.length && readOutbox('a-m').length === 0
+  const replaced = each(() => new AbortController())
+  const link = (name: string): Link => ({
     name, agentToken: name === 'local' ? 'LT' : 'RT', ...(name === 'local' && o.revive ? { revive: o.revive } : {}),
     client: {
       connect: (_t, _id, { onAnswer }) => ({
@@ -619,7 +621,7 @@ function setupLinks(steps: Record<LinkName, LinkStep[]>, runs: RunStep[],
   }
   const logs: string[] = []
   const cwd = o.cwd ?? '/work', log = (l: string) => { logs.push(l) }
-  const go = () => serve({ links: [link('local'), link('remote')], state, cwd, signal: ac.signal, log, sleep: async () => {},
+  const go = () => serve({ links: names.map(link), state, cwd, signal: ac.signal, log, sleep: async () => {},
     open: processes({ adapter, state, options: [], cwd, scratchDir: join(home, 'scratch'), turnTimeoutMs: 1234, log, run: run as never }) })
   return { go, ac, state, events, copies, progress, replies, stdins, logs }
 }
@@ -627,52 +629,60 @@ const at = (id: string, text: string, createdAt: number): Message => ({ id, text
 const toolLine = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/work/a.ts' } }] } })
 
 test('a message from either link runs in the one session, oldest first', async () => {
-  const t = setupLinks({ local: [at('l1', 'from local', 1)], remote: [at('r1', 'from remote', 2)] }, [ok('one'), ok('two')])
+  const t = setupLinks({ local: [at('l1', 'from local', 1)], cloud: [at('r1', 'from cloud', 2)] }, [ok('one'), ok('two')])
   expect(await t.go()).toBe('stopped')
-  expect(t.stdins).toEqual(['from local', 'from remote'])
+  expect(t.stdins).toEqual(['from local', 'from cloud'])
   expect(t.replies.local).toEqual([{ mid: 'l1', body: { exitCode: 0, reply: 'one', stderr: '' } }])
-  expect(t.replies.remote).toEqual([{ mid: 'r1', body: { exitCode: 0, reply: 'two', stderr: '' } }])
+  expect(t.replies.cloud).toEqual([{ mid: 'r1', body: { exitCode: 0, reply: 'two', stderr: '' } }])
   expect(readAgent('a-m')).toMatchObject({ started: true, sessionId: t.state.sessionId })
 })
 
+test('an agent on three servers copies a turn to the two it did not come from, as one sent remotely', async () => {
+  const t = setupLinks({ local: [], cloud: [at('c1', 'hi', 3)], corp: [] }, [ok('done')])
+  await t.go()
+  const base = { sourceId: 'c1', text: 'hi', createdAt: 3, origin: 'remote' }, reply = { exitCode: 0, reply: 'done', stderr: '' }
+  expect(t.copies).toEqual({ local: [base, { ...base, reply }], cloud: [], corp: [base, { ...base, reply }] })
+  expect(t.replies).toEqual({ local: [], cloud: [{ mid: 'c1', body: reply }], corp: [] })
+})
+
 test('a turn is copied to the other link: copy at start, progress to both, final copy with the reply', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 7)], remote: [] }, [{ ...ok('done'), stdout: `${toolLine}\n${JSON.stringify({ type: 'result', result: 'done' })}` }])
+  const t = setupLinks({ local: [at('l1', 'hi', 7)], cloud: [] }, [{ ...ok('done'), stdout: `${toolLine}\n${JSON.stringify({ type: 'result', result: 'done' })}` }])
   await t.go()
   const base = { sourceId: 'l1', text: 'hi', createdAt: 7, origin: 'local' }
-  expect(t.copies.remote).toEqual([base, { ...base, reply: { exitCode: 0, reply: 'done', stderr: '' } }])
+  expect(t.copies.cloud).toEqual([base, { ...base, reply: { exitCode: 0, reply: 'done', stderr: '' } }])
   expect(t.copies.local).toEqual([])
   expect(t.progress.local).toEqual([{ mid: 'l1', lines: ['→ Read a.ts'] }])
-  expect(t.progress.remote).toEqual([{ mid: 'copy-l1', lines: ['→ Read a.ts'] }])
-  expect(t.replies.remote).toEqual([])
-  expect(t.events.indexOf('copy:remote:l1')).toBeLessThan(t.events.indexOf('run:hi'))
+  expect(t.progress.cloud).toEqual([{ mid: 'copy-l1', lines: ['→ Read a.ts'] }])
+  expect(t.replies.cloud).toEqual([])
+  expect(t.events.indexOf('copy:cloud:l1')).toBeLessThan(t.events.indexOf('run:hi'))
 })
 
 test('a link is never polled while the worker holds a message from it', async () => {
   let turnStarted!: () => void
   const started = new Promise<void>((r) => { turnStarted = r })
-  const t = setupLinks({ local: [at('l1', 'first', 1)], remote: [async () => { await started; return at('r1', 'second', 2) }] },
+  const t = setupLinks({ local: [at('l1', 'first', 1)], cloud: [async () => { await started; return at('r1', 'second', 2) }] },
     [async () => { turnStarted(); await new Promise((r) => setTimeout(r, 30)); return ok('a') }, ok('b')])
   await t.go()
   expect(t.stdins).toEqual(['first', 'second'])
   const e = t.events
-  expect(e.indexOf('got:remote:r1')).toBeLessThan(e.indexOf('ran:first'))
-  const pollsWhileHeld = e.slice(e.indexOf('got:remote:r1'), e.indexOf('reply:remote:r1')).filter((x) => x === 'poll:remote')
+  expect(e.indexOf('got:cloud:r1')).toBeLessThan(e.indexOf('ran:first'))
+  const pollsWhileHeld = e.slice(e.indexOf('got:cloud:r1'), e.indexOf('reply:cloud:r1')).filter((x) => x === 'poll:cloud')
   expect(pollsWhileHeld).toEqual([])
   expect(e.slice(e.indexOf('run:second'), e.indexOf('ran:second')).filter((x) => x.startsWith('poll:'))).toEqual([])
   expect(e.slice(e.indexOf('run:first'), e.indexOf('ran:first')).filter((x) => x.startsWith('poll:'))).toEqual([])
 })
 
 test('a failed copy goes to the outbox and is sent once the link answers again', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 3)], remote: [] }, [ok('done')], { copyErrors: 2 })
+  const t = setupLinks({ local: [at('l1', 'hi', 3)], cloud: [] }, [ok('done')], { copyErrors: 2 })
   await t.go()
   const final = { sourceId: 'l1', text: 'hi', createdAt: 3, origin: 'local', reply: { exitCode: 0, reply: 'done', stderr: '' } }
-  expect(t.copies.remote.at(-1)).toEqual(final)
-  expect(t.events.join(' ')).toContain('copy:remote:l1:final')
+  expect(t.copies.cloud.at(-1)).toEqual(final)
+  expect(t.events.join(' ')).toContain('copy:cloud:l1:final')
   expect(readOutbox('a-m')).toEqual([])
 })
 
 test('a takeover on either link stops the worker as replaced', async () => {
-  const t = setupLinks({ local: [], remote: [] }, [], { takenOver: 'remote' })
+  const t = setupLinks({ local: [], cloud: [] }, [], { takenOver: 'cloud' })
   expect(await t.go()).toBe('replaced')
 })
 
@@ -681,9 +691,9 @@ const slowly = (ms: number, reply: string): RunStep => async () => { await delay
 test('after a turn the oldest message across both servers runs first, even when the newer one\'s server answers first', async () => {
   let firstDone!: () => void
   const done = new Promise<void>((r) => { firstDone = r })
-  // The local server pushes a message during the turn; the remote one, asked again after it, answers later.
+  // The local server pushes a message during the turn; the cloud one, asked again after it, answers later.
   const t = setupLinks({ local: [async () => { await done; return at('lB', 'newer', 200) }],
-    remote: [at('r0', 'zero', 1), async () => { await done; await delay(30); return at('rA', 'older', 100) }] },
+    cloud: [at('r0', 'zero', 1), async () => { await done; await delay(30); return at('rA', 'older', 100) }] },
   [async () => { await delay(20); firstDone(); return ok('a') }, ok('b'), ok('c')])
   await t.go()
   expect(t.stdins).toEqual(['zero', 'older', 'newer'])
@@ -693,15 +703,15 @@ test('a message claimed during a turn waits for an older one the other server ho
   let started!: () => void
   const turn = new Promise<void>((r) => { started = r })
   const t = setupLinks({ local: [at('l0', 'zero', 1), at('lA', 'older', 50)],
-    remote: [async () => { await turn; return at('rB', 'newer', 100) }] },
+    cloud: [async () => { await turn; return at('rB', 'newer', 100) }] },
   [async () => { started(); await delay(20); return ok('a') }, ok('b'), ok('c')])
   await t.go()
   expect(t.stdins).toEqual(['zero', 'older', 'newer'])
 })
 
 test('no server is polled while a turn runs, also when an outbox flush is under way', async () => {
-  writeOutbox('a-m', [{ link: 'remote', body: { sourceId: 'old', text: 'x', createdAt: 0, origin: 'local', reply: { exitCode: 0, reply: 'y', stderr: '' } } }])
-  const t = setupLinks({ local: [async () => { await delay(10); return at('l1', 'hi', 5) }], remote: [] },
+  writeOutbox('a-m', [{ link: 'cloud', body: { sourceId: 'old', text: 'x', createdAt: 0, origin: 'local', reply: { exitCode: 0, reply: 'y', stderr: '' } } }])
+  const t = setupLinks({ local: [async () => { await delay(10); return at('l1', 'hi', 5) }], cloud: [] },
     [slowly(80, 'done')], { slowCopyOf: 'old' })
   await t.go()
   const e = t.events
@@ -709,15 +719,15 @@ test('no server is polled while a turn runs, also when an outbox flush is under 
 })
 
 test('a copy that hangs does not stop Ctrl-C', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 1)], remote: [] }, [ok('done')], { copyHangs: true })
+  const t = setupLinks({ local: [at('l1', 'hi', 1)], cloud: [] }, [ok('done')], { copyHangs: true })
   const result = t.go()
-  await until(() => t.events.includes('copying:remote:l1'))
+  await until(() => t.events.includes('copying:cloud:l1'))
   t.ac.abort()
   expect(await Promise.race([result, delay(2000).then(() => 'hung')])).toBe('stopped')
 })
 
 test('a copy the server rejects for good is dropped with one log line, not kept for later', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 1)], remote: [] }, [ok('done')], { copyError: new ServerError(404, 'not found') })
+  const t = setupLinks({ local: [at('l1', 'hi', 1)], cloud: [] }, [ok('done')], { copyError: new ServerError(404, 'not found') })
   await t.go()
   expect(readOutbox('a-m')).toEqual([])
   expect(t.logs.filter((l) => l.includes('copy rejected'))).toHaveLength(1)
@@ -726,7 +736,7 @@ test('a copy the server rejects for good is dropped with one log line, not kept 
 
 test('a local server that stops answering is brought back before the worker retries it', async () => {
   let revived = 0
-  const t = setupLinks({ local: [new TypeError('fetch failed'), at('l1', 'hi', 1)], remote: [] }, [ok('done')],
+  const t = setupLinks({ local: [new TypeError('fetch failed'), at('l1', 'hi', 1)], cloud: [] }, [ok('done')],
     { revive: async () => { revived++ } })
   await t.go()
   expect(revived).toBe(1)
@@ -734,7 +744,7 @@ test('a local server that stops answering is brought back before the worker retr
 })
 
 test('a message is copied to the other server at its start and with its reply', async () => {
-  const t = setupLinks({ local: [], remote: [at('r1', 'hi all', 3)] }, [ok('done')])
+  const t = setupLinks({ local: [], cloud: [at('r1', 'hi all', 3)] }, [ok('done')])
   await t.go()
   const base = { sourceId: 'r1', text: 'hi all', createdAt: 3, origin: 'remote' }
   expect(t.copies.local).toEqual([base, { ...base, reply: { exitCode: 0, reply: 'done', stderr: '' } }])
@@ -742,22 +752,22 @@ test('a message is copied to the other server at its start and with its reply', 
 
 test('a copied message carries its files\' names, not their bytes', async () => {
   const files = [{ name: 'a.png', type: 'image/png', size: 4 }]
-  const t = setupLinks({ local: [], remote: [{ ...at('r1', 'see', 3), files }] }, [ok('done')], { cwd: home })
+  const t = setupLinks({ local: [], cloud: [{ ...at('r1', 'see', 3), files }] }, [ok('done')], { cwd: home })
   await t.go()
   expect(t.copies.local[0]).toEqual({ sourceId: 'r1', text: 'see', createdAt: 3, origin: 'remote', files })
 })
 
 // A session someone runs in a terminal, served through both links: it says what happens there, waiting where told,
 // then ends. No server has a message for it.
-function terminal(said: Array<Event | (() => Promise<unknown>)>, copy?: (link: LinkName, b: CopyBody) => Promise<void>) {
+function terminal(said: Array<Event | (() => Promise<unknown>)>, copy?: (link: 'local' | 'cloud', b: CopyBody) => Promise<void>) {
   const state: AgentState = { id: 'a-m', address: 'a@m', harness: 'claude', started: false,
-    links: { local: { relay: 'l', agentToken: 'LT' }, remote: { relay: 'r', agentToken: 'RT' } } }
+    links: { local: { relay: 'l', agentToken: 'LT' }, cloud: { relay: 'r', agentToken: 'RT' } } }
   writeAgent(state)
-  const copies: Record<LinkName, CopyBody[]> = { local: [], remote: [] }
-  const notes: Record<LinkName, Array<string | null>> = { local: [], remote: [] }
-  const asks: Record<LinkName, Ask[][]> = { local: [], remote: [] }
-  const verdicts: Partial<Record<LinkName, (id: string, allow: boolean) => void>> = {}, decided: Array<[string, boolean]> = []
-  const link = (name: LinkName): Link => ({ name, agentToken: name, client: {
+  const copies: Record<string, CopyBody[]> = { local: [], cloud: [] }
+  const notes: Record<string, Array<string | null>> = { local: [], cloud: [] }
+  const asks: Record<string, Ask[][]> = { local: [], cloud: [] }
+  const verdicts: Partial<Record<string, (id: string, allow: boolean) => void>> = {}, decided: Array<[string, boolean]> = []
+  const link = (name: 'local' | 'cloud'): Link => ({ name, agentToken: name, client: {
     connect: (_t, _id, { onVerdict }) => {
       verdicts[name] = onVerdict
       return { replaced: new AbortController().signal, next: never, note: (text) => { notes[name].push(text) },
@@ -779,7 +789,7 @@ function terminal(said: Array<Event | (() => Promise<unknown>)>, copy?: (link: L
     })()
     return { send: async () => undefined, close() {}, decide: (id, allow) => { decided.push([id, allow]) } }
   }
-  const go = () => serve({ links: [link('local'), link('remote')], state, cwd: '/work', signal: new AbortController().signal, log: () => {}, open })
+  const go = () => serve({ links: [link('local'), link('cloud')], state, cwd: '/work', signal: new AbortController().signal, log: () => {}, open })
   return { go, copies, notes, asks, verdicts, decided }
 }
 const answered = { exitCode: 0, reply: 'done', stderr: '', model: 'claude-haiku-5-5' }
@@ -790,7 +800,7 @@ test('a terminal session: its turns, with the folder it works in, and the lines 
     { type: 'terminal', id: 't1', text: 'why?', createdAt: 5, reply: answered }, { type: 'folder', path: '/work/.claude/worktrees/ux' },
     { type: 'terminal', id: 't2', text: long, createdAt: 6, reply: answered }, { type: 'note', text: null }])
   expect(await t.go()).toBe('stopped')
-  for (const link of ['local', 'remote'] as const) {
+  for (const link of ['local', 'cloud'] as const) {
     const [line, t1, t2] = t.copies[link]
     expect(line).toEqual({ sourceId: expect.any(String), text: 'new Claude Code session', createdAt: expect.any(Number), origin: 'line' })
     expect(t1).toEqual({ sourceId: 't1', text: 'why?', createdAt: 5, origin: 'terminal', reply: answered })
@@ -803,22 +813,22 @@ test('a terminal session: its turns, with the folder it works in, and the lines 
 
 test('the prompts a session waits on reach every server, and the owner\'s answer through either reaches the session', async () => {
   const ask = { id: 'abcde', tool: 'Bash', text: 'touch x' }
-  const t = terminal([{ type: 'asks', asks: [ask] }, () => delay(1).then(() => t.verdicts.remote!('abcde', true)), { type: 'asks', asks: [] }])
+  const t = terminal([{ type: 'asks', asks: [ask] }, () => delay(1).then(() => t.verdicts.cloud!('abcde', true)), { type: 'asks', asks: [] }])
   await t.go()
-  expect(t.asks).toEqual({ local: [[ask], []], remote: [[ask], []] })
+  expect(t.asks).toEqual({ local: [[ask], []], cloud: [[ask], []] })
   expect(t.decided).toEqual([['abcde', true]])
 })
 
 test('a server that refuses turns typed in the terminal gets none until 00:00 UTC, and one line saying why', async () => {
   const full = 'This account copies 200 turns typed in a terminal a day; the rest stay in the terminal until 00:00 UTC.'
   const typed = (id: string): Event => ({ type: 'terminal', id, text: id, createdAt: 1, reply: answered })
-  const refused = () => vi.waitFor(() => expect(t.copies.remote).toHaveLength(2))
+  const refused = () => vi.waitFor(() => expect(t.copies.cloud).toHaveLength(2))
   const t = terminal([typed('t1'), refused, typed('t2')], async (link, b) => {
-    if (link === 'remote' && b.origin === 'terminal') throw new ServerError(403, full, { limit: 'terminalTurnsPerDay', resetsAt: Date.now() + 3600_000 })
+    if (link === 'cloud' && b.origin === 'terminal') throw new ServerError(403, full, { limit: 'terminalTurnsPerDay', resetsAt: Date.now() + 3600_000 })
   })
   await t.go()
   expect(t.copies.local.map((b) => b.sourceId)).toEqual(['t1', 't2'])
-  expect(t.copies.remote.map((b) => b.origin === 'line' ? b.text : b.sourceId)).toEqual(['t1', full])
+  expect(t.copies.cloud.map((b) => b.origin === 'line' ? b.text : b.sourceId)).toEqual(['t1', full])
 })
 
 test('a session that ends lets its copies finish before the worker stops', async () => {
@@ -831,7 +841,7 @@ test('a session that ends lets its copies finish before the worker stops', async
   expect(stopped).toBe(false)
   release()
   await going
-  expect(t.copies.remote).toHaveLength(1)
+  expect(t.copies.cloud).toHaveLength(1)
 })
 
 test('the folder a session says it works in between turns is where the next message\'s files go', async () => {

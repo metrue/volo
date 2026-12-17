@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { main } from '../src/cli.js'
 import type { Io } from '../src/commands/command.js'
 import { readAgent, writeAgent, type AgentState } from '../src/state/agents.js'
-import { writeConfig } from '../src/state/login.js'
+import { writeLogins } from '../src/state/login.js'
 import type { processes } from '../src/worker/turn.js'
 import type { serve } from '../src/worker/worker.js'
 import { PROTOCOL } from '../src/protocol/version.js'
@@ -28,7 +28,7 @@ beforeEach(() => {
   bin = tmp('volo-bin-')
   work = tmp('volo-work-')
   fakeBinary('claude')
-  writeConfig({ relay: 'https://server.test', ownerToken: 'OWNER-SECRET' })
+  writeLogins([{ relay: 'https://server.test', ownerToken: 'OWNER-SECRET' }])
 })
 const made: string[] = []
 const tmp = (p: string) => { const d = realpathSync(mkdtempSync(join(tmpdir(), p))); made.push(d); return d }
@@ -143,8 +143,8 @@ test('up registers, prints the banner without any token, saves state and runs th
   expect(h.workerCalls).toHaveLength(1)
   expect(h.workerCalls[0]).toMatchObject({ links: [{ agentToken: 'AGENT-SECRET' }], cwd: work })
   expect(h.runs[0]).toMatchObject({ options: ['--model', 'opus'], turnTimeoutMs: 120 * 60_000, cwd: work })
-  expect(readAgent('rev-air')).toMatchObject({ address: 'rev@air', harness: 'claude', links: { remote: { relay: 'https://server.test' } }, cwd: work })
-  expect(h.savedAtWorkerStart[0]?.links.remote?.agentToken).toBe('AGENT-SECRET')
+  expect(readAgent('rev-air')).toMatchObject({ address: 'rev@air', harness: 'claude', links: { 'server.test': { relay: 'https://server.test' } }, cwd: work })
+  expect(h.savedAtWorkerStart[0]?.links['server.test']?.agentToken).toBe('AGENT-SECRET')
   expect(readFileSync(join(home, 'agents', 'rev-air.json'), 'utf8')).not.toContain('/a/rev-air/')
 })
 
@@ -173,10 +173,10 @@ const saved = ({ relay = 'https://saved.server', ...o }: Partial<AgentState> & {
   const agentToken = 'agentToken' in o ? o.agentToken : 'OLD-SECRET'
   delete o.agentToken
   writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'claude', started: true, sessionId: '11111111-2222-4333-8444-555555555555',
-    cwd: work, ...o, links: { remote: agentToken === undefined ? { relay } : { relay, agentToken } } })
+    cwd: work, ...o, links: { [new URL(relay).host]: agentToken === undefined ? { relay } : { relay, agentToken } } })
 }
 const unchanged = (link: string) => `${link} unchanged, and not stored on this machine; "volo rotate rev@air" issues a new one`
-const unchangedUrl = unchanged('remote:')
+const unchangedUrl = unchanged('saved.server:')
 
 test('with a saved agent token, up boots with it on the saved server without the owner token and saves the new token', async () => {
   saved()
@@ -186,7 +186,7 @@ test('with a saved agent token, up boots with it on the saved server without the
   expect(h.registered).toHaveLength(0)
   expect(h.booted).toEqual([['OLD-SECRET', 'rev-air', { harness: 'claude', cwd: readAgent('rev-air')!.cwd, links: ['local', 'remote'], version: VERSION, rooms: true }]])
   expect(h.urls).toEqual(['https://saved.server'])
-  expect(h.savedAtWorkerStart[0]).toMatchObject({ links: { remote: { agentToken: 'BOOTED-SECRET' } }, started: true, cwd: work })
+  expect(h.savedAtWorkerStart[0]).toMatchObject({ links: { 'saved.server': { agentToken: 'BOOTED-SECRET' } }, started: true, cwd: work })
   expect(h.workerCalls[0].links[0].agentToken).toBe('BOOTED-SECRET')
   expect(h.out()).toContain(unchangedUrl)
   const text = h.out() + h.err()
@@ -203,18 +203,18 @@ test('a rejected agent token says to log in and run up again, keeps the state fi
   expect(h.workerCalls).toHaveLength(0)
   const state = readAgent('rev-air')
   expect(state).toMatchObject({ sessionId: '11111111-2222-4333-8444-555555555555', started: true, cwd: work })
-  expect(state?.links.remote?.agentToken).toBeUndefined()
+  expect(state?.links['saved.server']?.agentToken).toBeUndefined()
   const again = harness()
   expect(await main(up(), again.io)).toBe(0)
   expect(again.registered).toHaveLength(1)
-  expect(readAgent('rev-air')).toMatchObject({ links: { remote: { agentToken: 'AGENT-SECRET' } }, sessionId: '11111111-2222-4333-8444-555555555555' })
+  expect(readAgent('rev-air')).toMatchObject({ links: { 'server.test': { agentToken: 'AGENT-SECRET' } }, sessionId: '11111111-2222-4333-8444-555555555555' })
 })
 
 test('a rejected agent token does not erase a newer token another up saved meanwhile', async () => {
   saved()
   const h = harness({ bootError: new ServerError(401, 'unauthorized'), onBoot: () => saved({ agentToken: 'NEWER-SECRET' }) })
   expect(await main(up(), h.io)).toBe(1)
-  expect(readAgent('rev-air')?.links.remote?.agentToken).toBe('NEWER-SECRET')
+  expect(readAgent('rev-air')?.links['saved.server']?.agentToken).toBe('NEWER-SECRET')
 })
 
 test('any other boot failure leaves the saved token in place', async () => {
@@ -222,7 +222,7 @@ test('any other boot failure leaves the saved token in place', async () => {
   const h = harness({ bootError: new ServerError(502) })
   expect(await main(up(), h.io)).toBe(1)
   expect(h.err()).toContain('server 502')
-  expect(readAgent('rev-air')?.links.remote?.agentToken).toBe('OLD-SECRET')
+  expect(readAgent('rev-air')?.links['saved.server']?.agentToken).toBe('OLD-SECRET')
 })
 
 test('a server that does not know the harness is reported as an older server to redeploy', async () => {
@@ -230,7 +230,7 @@ test('a server that does not know the harness is reported as an older server to 
   const h = harness({ bootError: new ServerError(400, 'invalid harness') })
   expect(await main(up(), h.io)).toBe(1)
   expect(h.err()).toContain('runs an older volo server; restart it with this version.')
-  expect(readAgent('rev-air')?.links.remote?.agentToken).toBe('OLD-SECRET')
+  expect(readAgent('rev-air')?.links['saved.server']?.agentToken).toBe('OLD-SECRET')
 })
 
 test('without a saved agent token, up requires login', async () => {
@@ -243,7 +243,7 @@ test('without a saved agent token, up requires login', async () => {
 })
 
 test('saved state with a different harness is refused before registering', async () => {
-  writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'codex', started: true, cwd: work, links: { remote: { relay: 'r' } } })
+  writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'codex', started: true, cwd: work, links: { 'server.test': { relay: 'https://server.test' } } })
   const h = harness()
   expect(await main(up(), h.io)).toBe(1)
   expect(h.err()).toContain('codex')
@@ -252,7 +252,7 @@ test('saved state with a different harness is refused before registering', async
 
 test('saved state with a different working directory is refused and names the original', async () => {
   const other = tmp('volo-other-')
-  writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'claude', started: true, cwd: other, links: { remote: { relay: 'r' } } })
+  writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'claude', started: true, cwd: other, links: { 'server.test': { relay: 'https://server.test' } } })
   const h = harness()
   expect(await main(up(), h.io)).toBe(1)
   expect(h.err()).toContain(other)
@@ -379,7 +379,7 @@ test('up enrols with the remote server while the local one is still starting', a
   }
   expect(await main(up(), h.io)).toBe(0)
   expect(h.registeredOn).toEqual([['https://server.test', 'OWNER-SECRET'], [LOCAL.url, 'LOCAL-OWNER']])
-  expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['remote', 'AGENT-SECRET']])
+  expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['server.test', 'AGENT-SECRET']])
 })
 
 test('up with no login registers on the local server only and prints the local url', async () => {
@@ -388,7 +388,7 @@ test('up with no login registers on the local server only and prints the local u
   expect(await main(up(), h.io)).toBe(0)
   expect(h.registeredOn).toEqual([[LOCAL.url, 'LOCAL-OWNER']])
   expect(h.out()).toContain('local:  http://localhost:8787/a/rev-air/KEY')
-  expect(h.out()).not.toContain('remote:')
+  expect(h.out()).not.toContain('server.test:')
   expect(readAgent('rev-air')?.links).toEqual({ local: { relay: LOCAL.url, agentToken: 'LOCAL-SECRET' } })
   expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET']])
   expect(h.out() + h.err()).not.toContain('LOCAL-OWNER')
@@ -399,24 +399,63 @@ test('up while logged in registers on both and prints both urls; state has two l
   expect(await main(up(), h.io)).toBe(0)
   expect(h.registeredOn).toHaveLength(2)
   expect(h.registeredOn).toEqual(expect.arrayContaining([[LOCAL.url, 'LOCAL-OWNER'], ['https://server.test', 'OWNER-SECRET']]))
-  expect(h.out()).toContain('local:  http://localhost:8787/a/rev-air/KEY')
-  expect(h.out()).toContain('remote: https://server.test/a/rev-air/KEY')
+  expect(h.out()).toContain('local:       http://localhost:8787/a/rev-air/KEY')
+  expect(h.out()).toContain('server.test: https://server.test/a/rev-air/KEY')
   expect(readAgent('rev-air')?.links).toEqual({ local: { relay: LOCAL.url, agentToken: 'LOCAL-SECRET' },
-    remote: { relay: 'https://server.test', agentToken: 'AGENT-SECRET' } })
-  expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['remote', 'AGENT-SECRET']])
+    'server.test': { relay: 'https://server.test', agentToken: 'AGENT-SECRET' } })
+  expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['server.test', 'AGENT-SECRET']])
+})
+
+const OTHER = { relay: 'https://other.test', ownerToken: 'OTHER-OWNER' }
+const twoLogins = () => writeLogins([{ relay: 'https://server.test', ownerToken: 'OWNER-SECRET' }, OTHER])
+
+test('logged in to several servers, a new agent goes on the first login alone, and --server names others in its place', async () => {
+  twoLogins()
+  const first = harness({ local: LOCAL })
+  expect(await main(up(), first.io)).toBe(0)
+  expect(first.registeredOn.map(([url]) => url).sort()).toEqual([LOCAL.url, 'https://server.test'])
+  const named = harness({ local: LOCAL })
+  expect(await main(up('--name', 'far', '--server', 'other.test'), named.io)).toBe(0)
+  expect(named.registeredOn).toEqual(expect.arrayContaining([[LOCAL.url, 'LOCAL-OWNER'], ['https://other.test', 'OTHER-OWNER']]))
+  expect(named.registeredOn).toHaveLength(2)
+  expect(named.out()).toContain('other.test: https://other.test/a/rev-air/KEY')
+})
+
+test('--server adds a server to an agent that has others: it keeps them, and is served through each', async () => {
+  twoLogins()
+  expect(await main(up(), harness({ local: LOCAL }).io)).toBe(0)
+  const h = harness({ local: LOCAL })
+  expect(await main(up('--server', 'https://other.test'), h.io)).toBe(0)
+  expect(h.bootedOn.map(([url]) => url).sort()).toEqual([LOCAL.url, 'https://server.test'])
+  expect(h.registeredOn).toEqual([['https://other.test', 'OTHER-OWNER']])
+  expect(h.registered).toEqual([expect.objectContaining({ links: ['local', 'remote'] })])
+  expect(Object.keys(readAgent('rev-air')!.links)).toEqual(['local', 'server.test', 'other.test'])
+  expect(workerLinks(h).map(([name]) => name)).toEqual(['local', 'server.test', 'other.test'])
+  const again = harness({ local: LOCAL })
+  expect(await main(up(), again.io)).toBe(0)
+  expect(again.bootedOn.map(([url]) => url).sort()).toEqual([LOCAL.url, 'https://other.test', 'https://server.test'])
+  expect(again.registered).toEqual([])
+})
+
+test('--server names a server this machine is logged in to, or nothing is started', async () => {
+  const h = harness({ local: LOCAL })
+  expect(await main(up('--server', 'nowhere.test'), h.io)).toBe(1)
+  expect(h.err()).toBe('This machine is not logged in to nowhere.test; "volo login --host <its URL>" logs it in.\n')
+  expect(h.urls).toEqual([])
+  expect(readAgent('rev-air')).toBeUndefined()
 })
 
 test('a saved agent boots each link with its own token', async () => {
   writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'claude', started: true, cwd: work,
-    links: { local: { relay: LOCAL.url, agentToken: 'L-OLD' }, remote: { relay: 'https://saved.server', agentToken: 'R-OLD' } } })
+    links: { local: { relay: LOCAL.url, agentToken: 'L-OLD' }, 'saved.server': { relay: 'https://saved.server', agentToken: 'R-OLD' } } })
   rmSync(join(home, 'config.json'))
   const h = harness({ local: LOCAL })
   expect(await main(up(), h.io)).toBe(0)
   expect(h.registered).toHaveLength(0)
   expect(h.bootedOn).toHaveLength(2)
   expect(h.bootedOn).toEqual(expect.arrayContaining([[LOCAL.url, 'L-OLD'], ['https://saved.server', 'R-OLD']]))
-  expect(h.out()).toContain(unchanged('local: '))
-  expect(h.out()).toContain(unchanged('remote:'))
+  expect(h.out()).toContain(unchanged('local:       '))
+  expect(h.out()).toContain(unchanged('saved.server:'))
 })
 
 test('a local server problem is a warning when there is a remote address, and a failure when there is not', async () => {
@@ -424,7 +463,7 @@ test('a local server problem is a warning when there is a remote address, and a 
   const h = harness({ local: problem })
   expect(await main(up(), h.io)).toBe(0)
   expect(h.err()).toContain('The local address is not served: Port 8787 is used by another program.')
-  expect(workerLinks(h).map(([name]) => name)).toEqual(['remote'])
+  expect(workerLinks(h).map(([name]) => name)).toEqual(['server.test'])
   rmSync(join(home, 'config.json'))
   rmSync(join(home, 'agents'), { recursive: true })
   const f = harness({ local: problem })
@@ -437,10 +476,10 @@ test('a local server problem is a warning when there is a remote address, and a 
 test('a remote server on an older protocol is skipped with the redeploy message; the local address is served', async () => {
   const h = harness({ local: LOCAL, protocol: (url) => (url === LOCAL.url ? PROTOCOL : PROTOCOL - 1) })
   expect(await main(up(), h.io)).toBe(0)
-  expect(h.err()).toContain('The remote address is not served: https://server.test runs an older volo server; restart it with this version.')
-  expect(h.out()).toContain('remote: https://server.test/a/rev-air/KEY')
+  expect(h.err()).toContain('The server.test address is not served: https://server.test runs an older volo server; restart it with this version.')
+  expect(h.out()).toContain('server.test: https://server.test/a/rev-air/KEY')
   expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET']])
-  expect(readAgent('rev-air')?.links.remote?.agentToken).toBe('AGENT-SECRET')
+  expect(readAgent('rev-air')?.links['server.test']?.agentToken).toBe('AGENT-SECRET')
 })
 
 test('a local server on an older protocol is left to its own workers to stop; the remote address is served', async () => {
@@ -448,16 +487,16 @@ test('a local server on an older protocol is left to its own workers to stop; th
   expect(await main(up(), h.io)).toBe(0)
   expect(h.err()).toContain('The local address is not served: http://localhost:8787 runs an older volo server, kept running ' +
     'by workers of an older volo; stop them, then run "volo up" again.')
-  expect(workerLinks(h)).toEqual([['remote', 'AGENT-SECRET']])
+  expect(workerLinks(h)).toEqual([['server.test', 'AGENT-SECRET']])
 })
 
 test('the remote server unreachable at start: local is served and the saved remote token is used', async () => {
   saved()
   const h = harness({ local: LOCAL, bootError: new TypeError('fetch failed'), bootErrorOn: 'https://saved.server' })
   expect(await main(up(), h.io)).toBe(0)
-  expect(h.err()).toContain('https://saved.server is unreachable (fetch failed); the remote address is served once it answers.')
-  expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['remote', 'OLD-SECRET']])
-  expect(readAgent('rev-air')?.links.remote?.agentToken).toBe('OLD-SECRET')
+  expect(h.err()).toContain('https://saved.server is unreachable (fetch failed); the saved.server address is served once it answers.')
+  expect(workerLinks(h)).toEqual([['local', 'LOCAL-SECRET'], ['saved.server', 'OLD-SECRET']])
+  expect(readAgent('rev-air')?.links['saved.server']?.agentToken).toBe('OLD-SECRET')
 })
 
 test('the worker registers itself for the local server\'s lifetime, with its agent and how to start it, and unregisters on exit', async () => {
@@ -595,12 +634,12 @@ test('up links the agent in each server\'s chat, and opens no browser (--no-open
   h.io.isTTY = true
   h.io.openUrl = (url) => opened.push(url)
   expect(await main(up(), h.io)).toBe(0)
-  expect(h.both()).toContain(`this agent's own page:\n  local:  ${LOCAL.url}/a/rev-air/KEY\n  remote: https://server.test/a/rev-air/KEY\n` +
-    `this agent in the chat:\n  local:  ${LOCAL.url}/#rev-air\n  remote: https://server.test/#rev-air\n`)
+  expect(h.both()).toContain(`this agent's own page:\n  local:       ${LOCAL.url}/a/rev-air/KEY\n  server.test: https://server.test/a/rev-air/KEY\n` +
+    `this agent in the chat:\n  local:       ${LOCAL.url}/#rev-air\n  server.test: https://server.test/#rev-air\n`)
 
   const again = harness({ local: LOCAL, regUrl: null })
   expect(await main(up('--no-open'), again.io)).toBe(0)
-  expect(again.both()).toContain(`this agent in the chat:\n  local:  ${LOCAL.url}/#rev-air\n  remote: https://server.test/#rev-air\n`)
+  expect(again.both()).toContain(`this agent in the chat:\n  local:       ${LOCAL.url}/#rev-air\n  server.test: https://server.test/#rev-air\n`)
   expect(opened).toEqual([])
 })
 
@@ -609,6 +648,6 @@ test('logged out, up still links the agent in the remote chat', async () => {
   rmSync(join(home, 'config.json'))
   const h = harness({ local: LOCAL })
   expect(await main(up(), h.io)).toBe(0)
-  expect(h.both()).toContain('  remote: https://saved.server/#rev-air\n')
+  expect(h.both()).toContain('  saved.server: https://saved.server/#rev-air\n')
 })
 

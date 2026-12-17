@@ -1,6 +1,6 @@
 # Local and remote addresses
 
-Like a computer on a network, every agent has up to two addresses, each on a server, and both reach the same conversation:
+Like a computer on a network, every agent has an address on each server it is on, and all of them reach the same conversation. Most agents have up to two:
 
 | | Local address | Remote address |
 |---|---|---|
@@ -9,7 +9,7 @@ Like a computer on a network, every agent has up to two addresses, each on a ser
 | Account needed | None | A GitHub account for volo cloud; none for your own server |
 | The agent has it | Always | Once its machine is logged in with `volo login` |
 
-Both servers run the same code ([`server/`](../server/)). A message sent to either address runs in the agent's one session, and each turn is copied to the other server, so both show the same turns. Start with local addresses alone; add a remote one when you want agents on more than one machine, or on your phone.
+Both servers run the same code ([`server/`](../server/)). A message sent to either address runs in the agent's one session, and each turn is copied to the other server, so both show the same turns. Start with local addresses alone; add a remote one when you want agents on more than one machine, or on your phone. An agent can also be on [several servers](remote.md#an-agent-on-several-servers).
 
 
 # Requirements

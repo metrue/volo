@@ -23,11 +23,11 @@ cd ~/code/app && volo up claude --name app
 ```text
 $ volo ls app@laptop
 app@laptop
-  harness:  claude
-  folder:   /Users/you/code/app
-  status:   online, up 5s, 0 in inbox
-  local:    online  http://localhost:8787/#app-laptop
-  remote:   online  https://my.volo.science/#app-laptop
+  harness:         claude
+  folder:          /Users/you/code/app
+  status:          online, up 5s, 0 in inbox
+  local:           online  http://localhost:8787/#app-laptop
+  my.volo.science: online  https://my.volo.science/#app-laptop
 ```
 
 Open the remote link on your phone to chat with it, or message it from a terminal or a script. Its address works like an API: `$AGENT_KEY` is the end of the agent's page URL, which its first `volo up` prints.

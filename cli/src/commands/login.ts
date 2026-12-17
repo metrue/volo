@@ -1,6 +1,6 @@
 import { ServerError } from '../servers/client.js'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { cloudUrl } from '../state/login.js'
+import { cloudUrl, host } from '../state/login.js'
 import { localServerPort } from '../state/server.js'
 import { LOOPBACK, newClient, openUrl, parseOptions, Refusal, refuseHttp, saveLogin, UsageError, type Io } from './command.js'
 
@@ -42,6 +42,7 @@ async function loginHost(url: string, http: boolean | undefined, io: Io): Promis
       'forward it to a different local port and log in to that one.')
   }
   refuseHttp(protocol, hostname, http)
+  if (host(url) === 'local') throw new Refusal('volo calls this machine\'s own server "local"; reach this one by another name or by its address.')
   const token = io.env.VOLO_OWNER_TOKEN ||
     (io.isTTY && io.promptSecret ? (await io.promptSecret('Owner token:')).trim() : '')
   if (!token) throw new Refusal('No owner token: set VOLO_OWNER_TOKEN or run "volo login --host <server-url>" in a terminal.')

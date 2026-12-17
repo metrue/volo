@@ -1,7 +1,7 @@
 export const HARNESSES = ['claude', 'codex', 'pi', 'cursor'] as const
 export type Harness = (typeof HARNESSES)[number]
 export const HARNESS_NAMES: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex', pi: 'Pi', cursor: 'Cursor' }
-// The servers a worker serves: the one on its machine and the one it is logged in to.
+// A server an agent is on, as the others know it: the one on its machine, or any other.
 export const LINK_NAMES = ['local', 'remote'] as const
 export type LinkName = (typeof LINK_NAMES)[number]
 
