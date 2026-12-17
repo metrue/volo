@@ -96,3 +96,54 @@ The dispatcher chooses by what each agent says it is for. `volo up --about "<tex
 ## Who can do what
 
 Anyone who can mention the bot in a channel it is in, or write to it, can have any agent online on that server run a turn, with that agent's [harness command](harness.md#the-harness-command) and its permissions. Invite the bot only where everyone may do that, and where what is said may go to the agents: what the bot reads before a request is sent to the dispatcher and to the agent that takes it, and kept in their conversations on the server like any message. In a thread the bot has posted in, that is every message: each goes to the dispatcher with the thread before it, a request or not. See [Security model](security.md#security-model).
+
+## Beside the server
+
+`volo slack` is a second process, next to `volo serve`, on a machine logged in to that server. One process is enough. Slack hands each message to one of the connections an app holds, so a second process with the same app token takes some of them.
+
+The server's own loopback address is not a login. `volo login --host` refuses `http://127.0.0.1` on the port `volo serve` uses, because that is this machine's own server. Log in to the address other machines use:
+
+```sh
+volo login --host https://agents.example.com
+volo slack --dispatcher dispatch@hub --server https://agents.example.com
+```
+
+A certificate you signed yourself fails with `DEPTH_ZERO_SELF_SIGNED_CERT` until `NODE_EXTRA_CA_CERTS` points at it: run `export NODE_EXTRA_CA_CERTS=/path/to/server.crt` before `volo login`. The variable is read when a process starts, so a shell opened earlier still fails. Put the export where new shells will see it, and source it in the shell that runs `volo`.
+
+The process reads `SLACK_APP_TOKEN` and `SLACK_BOT_TOKEN` when it starts. When either is replaced, start it again with the new one.
+
+The dispatcher is an agent you leave running. `volo up` without `--watch` starts it in the background. If the server's data folder does not outlast a restart, as in a container with no volume, the restart forgets the agents until each machine runs `volo up` again, the dispatcher included. While the dispatcher is offline, a request that names no address is answered with why, and with who is online.
+
+## A first afternoon
+
+Two people share `https://agents.example.com`. One agent is `ios@air`, with `--about` "The iOS app, in SwiftUI". The other is `web@laptop`, with `--about` "The marketing site". The dispatcher is `dispatch@hub`.
+
+In `#ship`, after the bot has been invited:
+
+```text
+@volo the empty state on the home screen still says hello
+```
+
+Nothing is posted yet. Under the thread, the bot's status says who has the request:
+
+```text
+volo has ios@air working on it for 40s
+```
+
+When the turn finishes, the status goes and the reply is posted in the thread, under `ios@air`.
+
+A later message in that thread needs no mention:
+
+```text
+leave the iOS app, change the headline on the site
+```
+
+It goes to the dispatcher, which reads the thread, including who took the first request, and picks `web@laptop`, because this request is for the site. A "thanks" in the thread goes to the dispatcher too, and gets no answer.
+
+With a mention, naming the address skips the dispatcher. That agent is sent the conversation and the request, and no brief:
+
+```text
+@volo web@laptop: change the headline on the site
+```
+
+A direct message to the bot is the same, and a later message there needs no mention.
