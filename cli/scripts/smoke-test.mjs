@@ -102,7 +102,7 @@ if (!given('mcp-config')) {
 `)
   chmodSync(join(stub, 'claude'), 0o755)
   const up = async (name, shown = 'agent:') => {
-    const started = spawn(bin, ['up', 'claude', '--watch', '--name', name, '--machine', 'ci', '--cwd', work, '--no-open'],
+    const started = spawn(bin, ['up', 'claude', '--watch', '--name', name, '--machine', 'ci', '--cwd', work],
       { env: { ...env, PATH: `${stub}:${process.env.PATH}` }, stdio: ['ignore', 'pipe', 'inherit'] })
     started.printed = printed(started)
     await new Promise((registered, reject) => {
@@ -131,13 +131,13 @@ if (!given('mcp-config')) {
     second.kill('SIGINT')
     if (second.exitCode === null) await new Promise((stopped) => second.on('exit', stopped))
   }
-  const refused = spawnSync(bin, ['up', 'claude --bg', '--cwd', work, '--no-open'], { env, encoding: 'utf8', timeout: 10_000 })
+  const refused = spawnSync(bin, ['up', 'claude --bg', '--cwd', work], { env, encoding: 'utf8', timeout: 10_000 })
   if (refused.status !== 2 || !refused.stderr.includes('--bg is for an interactive session')) {
     fail('up did not refuse a harness option before going to the background')
   }
 
   const backgroundEnv = { ...env, PATH: `${stub}:${process.env.PATH}` }
-  const detached = execFileSync(bin, ['up', 'claude', '--name', 'detached', '--machine', 'ci', '--cwd', work, '--no-open'],
+  const detached = execFileSync(bin, ['up', 'claude', '--name', 'detached', '--machine', 'ci', '--cwd', work],
     { env: backgroundEnv, encoding: 'utf8', timeout: 130_000 })
   const [, pid, log] = detached.match(/^In the background \(pid ([1-9]\d*)\), logging to (.+)\. "volo down detached@ci" stops it\.$/m) ?? []
   detachedPid = Number(pid)

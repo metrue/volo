@@ -18,7 +18,7 @@ volo login                                           # optional: reach your agen
 cd ~/code/app && volo up claude --name app
 ```
 
-`volo up` starts the agent in the background and opens the chat in your browser. The agent has a local address on this machine and, once you are logged in, a remote one that works from anywhere:
+`volo up` starts the agent in the background. It has a local address on this machine and, once you are logged in, a remote one that works from anywhere:
 
 ```text
 $ volo ls app@laptop

@@ -65,7 +65,7 @@ volo up 'codex -s workspace-write' --name site --cwd ~/code/site
 
 第一次 `up` 会在后台启动本地 server，使用由 CLI 安装的 Cloudflare 本地运行时（Miniflare）；其他 agent 共用这个 server。无论是否登录，它只在本机有 agent 运行时运行，并在最后一个 agent 退出约 30 秒后停止。其日志位于 `~/.volo/relay/relay.log`。
 
-**2. 在聊天页中和它们对话。** 在终端中运行时，agent 的第一次 `up` 会在浏览器中打开聊天页里这个 agent 的对话（`--no-open` 可跳过）；请将聊天页加入书签，因为你启动的每个 agent 都会加入其中。在那里发的消息会发给这个 agent；它工作时，它的步骤会显示在消息下方，然后是它的回复。要同时和几个 agent 对话，就把它们放进一个[房间](chat.md#rooms)。每个 agent 也有自己的页面，只在它第一次 `up` 时打印（参见 [agent 及其页面](chat.md#agents-and-their-pages)）；`volo ls app@laptop` 显示它的详细信息，以及聊天页中它的对话链接。
+**2. 在聊天页中和它们对话。** `up` 会打印聊天页中这个 agent 的对话链接，`volo chat` 会打印一个让浏览器登录的链接；请将聊天页加入书签，因为你启动的每个 agent 都会加入其中。在那里发的消息会发给这个 agent；它工作时，它的步骤会显示在消息下方，然后是它的回复。要同时和几个 agent 对话，就把它们放进一个[房间](chat.md#rooms)。每个 agent 也有自己的页面，只在它第一次 `up` 时打印（参见 [agent 及其页面](chat.md#agents-and-their-pages)）；`volo ls app@laptop` 显示它的详细信息，以及聊天页中它的对话链接。
 
 **3. 也可以使用终端**，如果你愿意：
 

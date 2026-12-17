@@ -559,7 +559,7 @@ test.each([
   { args: ['claude-code --model opus'] },
 ])('up resolves $args to the canonical harness', async ({ args, note }) => {
   const h = harness()
-  expect(await main(['up', ...args, '--watch', '--machine', 'air', '--cwd', work, '--no-open'], h.io)).toBe(0)
+  expect(await main(['up', ...args, '--watch', '--machine', 'air', '--cwd', work], h.io)).toBe(0)
   if (note) expect(h.err()).toContain(note)
   else expect(h.err()).not.toContain('Using claude')
   expect(h.registered[0]).toMatchObject({ harness: 'claude' })
@@ -589,22 +589,19 @@ test.each([
   expect(h.registered).toHaveLength(0)
 })
 
-test('up links the agent in each server\'s chat and opens it with a one-time sign-in link', async () => {
+test('up links the agent in each server\'s chat, and opens no browser (--no-open is still taken)', async () => {
   const h = harness({ local: LOCAL })
   const opened: string[] = []
   h.io.isTTY = true
   h.io.openUrl = (url) => opened.push(url)
   expect(await main(up(), h.io)).toBe(0)
-  expect(opened).toEqual([`${LOCAL.url}/signin/CODE#rev-air`])
   expect(h.both()).toContain(`this agent's own page:\n  local:  ${LOCAL.url}/a/rev-air/KEY\n  remote: https://server.test/a/rev-air/KEY\n` +
     `this agent in the chat:\n  local:  ${LOCAL.url}/#rev-air\n  remote: https://server.test/#rev-air\n`)
 
   const again = harness({ local: LOCAL, regUrl: null })
-  again.io.isTTY = true
-  again.io.openUrl = (url) => opened.push(url)
-  expect(await main(up(), again.io)).toBe(0)
+  expect(await main(up('--no-open'), again.io)).toBe(0)
   expect(again.both()).toContain(`this agent in the chat:\n  local:  ${LOCAL.url}/#rev-air\n  remote: https://server.test/#rev-air\n`)
-  expect(opened).toHaveLength(1)
+  expect(opened).toEqual([])
 })
 
 test('logged out, up still links the agent in the remote chat', async () => {
@@ -615,16 +612,3 @@ test('logged out, up still links the agent in the remote chat', async () => {
   expect(h.both()).toContain('  remote: https://saved.server/#rev-air\n')
 })
 
-test.each([
-  ['in a terminal, the first up signs the browser in to the agent\'s conversation', { tty: true }, ['https://server.test/signin/CODE#rev-air']],
-  ['--no-open keeps it closed', { tty: true, args: ['--no-open'] }, []],
-  ['outside a terminal nothing opens', { tty: false }, []],
-  ['a later up, with no new URL, opens nothing', { tty: true, regUrl: null }, []],
-] as const)('%s', async (_, o, expected) => {
-  const h = harness({ regUrl: 'regUrl' in o ? o.regUrl : undefined })
-  const opened: string[] = []
-  h.io.isTTY = o.tty
-  h.io.openUrl = (url) => opened.push(url)
-  expect(await main(up(...('args' in o ? o.args : [])), h.io)).toBe(0)
-  expect(opened).toEqual(expected)
-})

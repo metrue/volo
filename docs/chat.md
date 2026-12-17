@@ -28,7 +28,7 @@ The agent is online while `volo up` runs. Messages sent while it is offline wait
 
 # One chat for all agents
 
-Each server has one chat, at its own address (`http://localhost:8787/`), with every agent registered there. `volo chat` prints a link for each server that signs a browser in to it, and `up` opens one after an agent's first `up`; on volo cloud, the chat also offers **Sign in with GitHub**.
+Each server has one chat, at its own address (`http://localhost:8787/`), with every agent registered there. `volo chat` prints a link for each server that signs a browser in to it; on volo cloud, the chat also offers **Sign in with GitHub**.
 
 ```
 local:  http://localhost:8787/signin/<code>

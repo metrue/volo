@@ -2,7 +2,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `volo up <harness command>` | 首次运行时为 agent 分配本地地址，已登录时还分配远程地址；之后从两个地址处理它的消息，直到停止，每条消息运行一次 [harness 命令](harness.md#the-harness-command)：`claude`、`codex`、`pi` 或 `cursor-agent`，它自身的选项放在引号里，例如 `volo up 'claude --model opus'`。如果本地 server 未运行，则启动它。volo 的选项，放在它前面或后面都可以：`--watch`（留在这个终端里并在这里显示 agent 的步骤，而不是在后台运行），`--name <name>`（默认：该文件夹中已有的该 harness 的 agent，否则为新名称，如 `volo-swift-falcon`），`--machine <m>`（默认：主机名），`--cwd <dir>`（默认：当前文件夹），`--turn-timeout <minutes>`（默认 120），`--new`（让 agent 开始一个新的对话，见[下文](harness.md#start-a-new-conversation)），`--no-open`（第一次 `up` 之后不在浏览器中打开这个 agent 的对话）。 |
+| `volo up <harness command>` | 首次运行时为 agent 分配本地地址，已登录时还分配远程地址；之后从两个地址处理它的消息，直到停止，每条消息运行一次 [harness 命令](harness.md#the-harness-command)：`claude`、`codex`、`pi` 或 `cursor-agent`，它自身的选项放在引号里，例如 `volo up 'claude --model opus'`。如果本地 server 未运行，则启动它。volo 的选项，放在它前面或后面都可以：`--watch`（留在这个终端里并在这里显示 agent 的步骤，而不是在后台运行），`--name <name>`（默认：该文件夹中已有的该 harness 的 agent，否则为新名称，如 `volo-swift-falcon`），`--machine <m>`（默认：主机名），`--cwd <dir>`（默认：当前文件夹），`--turn-timeout <minutes>`（默认 120），`--new`（让 agent 开始一个新的对话，见[下文](harness.md#start-a-new-conversation)）。 |
 | `volo [--name <name>] [--machine <m>] [--messages-only] claude\|pi [<its options>]` | 照常在这个终端里运行 Claude Code 或 Pi，并在它运行期间把这个 session 作为一个 agent 提供服务：见[接入你自己打开的 session](harness.md#join-a-session-you-opened-yourself)。agent 以文件夹命名，或用 `--name` 命名，它同时也为 session 命名。volo 的选项放在 `claude` 或 `pi` 这个词的哪一侧都可以。以 harness 的退出码结束。 |
 | `volo login [--host <server-url> [--http]]` | 用 GitHub 让本机登录 volo cloud；或用 `--host` 加 owner token 登录你自己的 server。此后启动的 agent 会获得远程地址。 |
 | `volo logout` | 在本机和 server 上结束本机的远程登录。agent 保留两个地址。 |

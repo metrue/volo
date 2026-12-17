@@ -35,7 +35,7 @@ export type Command = (argv: string[], io: Io) => Promise<number>
 
 export const USAGE = `usage: volo <command>
 
-  up <harness command> [--name <name>] [--machine <m>] [--cwd <dir>] [--turn-timeout <minutes>] [--new] [--no-open]
+  up <harness command> [--name <name>] [--machine <m>] [--cwd <dir>] [--turn-timeout <minutes>] [--new]
      [--watch]
      start an agent here in the background, named like volo-swift-falcon (reused on the next run here). The harness
      command is claude, codex, pi or cursor-agent, with its own options in quotes: volo up 'claude --model opus'.

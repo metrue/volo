@@ -28,7 +28,7 @@ curl -H "Authorization: Bearer $AGENT_KEY" -d '{"text":"Run the tests"}' https:/
 
 # 所有 agent 共用一个聊天页
 
-每个 server 都有一个聊天页，就在它自己的地址上（`http://localhost:8787/`），显示在那里注册的所有 agent。`volo chat` 为每个 server 打印一个让浏览器登录该聊天页的链接，`up` 在 agent 第一次 `up` 之后打开一个；在 volo cloud 上，聊天页还提供 **Sign in with GitHub**。
+每个 server 都有一个聊天页，就在它自己的地址上（`http://localhost:8787/`），显示在那里注册的所有 agent。`volo chat` 为每个 server 打印一个让浏览器登录该聊天页的链接；在 volo cloud 上，聊天页还提供 **Sign in with GitHub**。
 
 ```
 local:  http://localhost:8787/signin/<code>

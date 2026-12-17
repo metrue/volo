@@ -10,15 +10,15 @@ const folder = () => '/work/app'
 // The command lines of metrue/volo#190, as ps showed them.
 test.each([
   ['node /Users/m/.local/bin/volo up --harness pi --name hygen --permissions full',
-    ['pi', '--name', 'hygen', '--cwd', '/work/app', '--no-open']],
+    ['pi', '--name', 'hygen', '--cwd', '/work/app']],
   ['/Users/m/.nvm/versions/node/v24.22.3/bin/node /Users/m/.local/share/volo/versions/0.15.0/dist/cli.js up pi --permissions full --name eval-kids-homework',
-    ['pi', '--name', 'eval-kids-homework', '--cwd', '/work/app', '--no-open']],
+    ['pi', '--name', 'eval-kids-homework', '--cwd', '/work/app']],
   ['node /Users/m/.local/bin/volo up --harness agent --permissions full --name perf-eval',
-    ['cursor-agent --force --sandbox disabled', '--name', 'perf-eval', '--cwd', '/work/app', '--no-open']],
+    ['cursor-agent --force --sandbox disabled', '--name', 'perf-eval', '--cwd', '/work/app']],
   ['node /bin/volo up claude --permissions full --machine air --turn-timeout 30 -d',
-    ['claude --dangerously-skip-permissions', '--machine', 'air', '--turn-timeout', '30', '--cwd', '/work/app', '--no-open']],
+    ['claude --dangerously-skip-permissions', '--machine', 'air', '--turn-timeout', '30', '--cwd', '/work/app']],
   ['node /bin/volo up codex --permissions full --cwd ../api',
-    ['codex --dangerously-bypass-approvals-and-sandbox', '--cwd', '/work/api', '--no-open']],
+    ['codex --dangerously-bypass-approvals-and-sandbox', '--cwd', '/work/api']],
 ])('a worker from when volo set permissions starts again with what "full" gave its harness: %s', (command, argv) => {
   expect(again(older(command), folder)).toMatchObject({ argv })
 })
@@ -33,14 +33,14 @@ test.each([
 
 test('a worker since the harness command keeps it, read from its command line with the volo options taken out', () => {
   expect(again(older('node /bin/volo up claude --model opus --name api --new --no-open --effort high', { version: '0.30.0' }), folder))
-    .toEqual({ label: 'api', argv: ['claude --model opus --effort high', '--name', 'api', '--cwd', '/work/app', '--no-open'] })
+    .toEqual({ label: 'api', argv: ['claude --model opus --effort high', '--name', 'api', '--cwd', '/work/app'] })
 })
 
 test('a worker that recorded how it was started is started from that, quotes and all', () => {
   const w = older('node /bin/volo up claude', { version: '0.37.0', cwd: '/srv/site',
     argv: ['claude --append-system-prompt "be brief"', '--name', 'site', '--new', '--turn-timeout', '45'] })
   expect(again(w, () => undefined)).toEqual({ label: 'site',
-    argv: ['claude --append-system-prompt "be brief"', '--name', 'site', '--turn-timeout', '45', '--cwd', '/srv/site', '--no-open'] })
+    argv: ['claude --append-system-prompt "be brief"', '--name', 'site', '--turn-timeout', '45', '--cwd', '/srv/site'] })
 })
 
 test('a worker whose folder cannot be found is not guessed at', () => {
@@ -82,9 +82,9 @@ test('an older server that stays, or an agent that does not start, leaves the co
   const a = worker('node /bin/volo up pi --permissions full --name a')
   expect(await restart(io, [a], { folder, inTurn: () => false, serverStopped: async () => false, start: async () => 0 })).toEqual({
     problem: 'the older local server still runs, with its workers stopped',
-    fix: 'Stop it where it runs ("volo serve"). Start them with:\n    volo up pi --name a --cwd /work/app --no-open' })
+    fix: 'Stop it where it runs ("volo serve"). Start them with:\n    volo up pi --name a --cwd /work/app' })
   const b = worker('node /bin/volo up pi --permissions full --name b')
   const failed = await restart(io, [b], { folder, inTurn: () => false, serverStopped: async () => true,
     start: async (_, quiet) => { quiet.stderr('"pi" is not on PATH\n'); return 1 } })
-  expect(failed.problem).toBe(`agents did not start again with volo ${VERSION}:\n    volo up pi --name b --cwd /work/app --no-open\n      "pi" is not on PATH`)
+  expect(failed.problem).toBe(`agents did not start again with volo ${VERSION}:\n    volo up pi --name b --cwd /work/app\n      "pi" is not on PATH`)
 })

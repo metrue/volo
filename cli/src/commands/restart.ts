@@ -23,8 +23,8 @@ const HARNESS_COMMAND = '0.16.0'
 const BEFORE = { ...OPTIONS, harness: { type: 'string' }, permissions: { type: 'string' } } as const
 
 // The "volo up" arguments that start an older worker again as it was: the same harness command, name and folder, in
-// the background, with no browser opened and no new conversation. A worker up to 0.36 recorded none of it, so it is
-// read from its command line, where ps has dropped the quotes: an option value with a space in it does not survive.
+// the background, with no new conversation. A worker up to 0.36 recorded none of it, so it is read from its command
+// line, where ps has dropped the quotes: an option value with a space in it does not survive.
 export function again(w: Older, folder: (pid: number) => string | undefined = folderOf): { label: string; argv: string[] } | { why: string } {
   const line = w.command.split(/\s+/), up = line.indexOf('up', 1)
   const given = w.argv ?? (up > 0 ? line.slice(up + 1) : undefined)
@@ -47,7 +47,7 @@ export function again(w: Older, folder: (pid: number) => string | undefined = fo
   if (!ran) return { why: 'the folder it runs in is not known' }
   const cwd = w.cwd ?? resolve(ran, String(values.cwd ?? '.'))
   const kept = (['name', 'machine', 'turn-timeout'] as const).flatMap((k) => values[k] === undefined ? [] : [`--${k}`, String(values[k])])
-  return { label: String(values.name ?? command), argv: [command, ...kept, '--cwd', cwd, '--no-open'] }
+  return { label: String(values.name ?? command), argv: [command, ...kept, '--cwd', cwd] }
 }
 
 function folderOf(pid: number): string | undefined {
