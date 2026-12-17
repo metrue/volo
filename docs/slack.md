@@ -96,3 +96,57 @@ The dispatcher chooses by what each agent says it is for. `volo up --about "<tex
 ## Who can do what
 
 Anyone who can mention the bot in a channel it is in, or write to it, can have any agent online on that server run a turn, with that agent's [harness command](harness.md#the-harness-command) and its permissions. Invite the bot only where everyone may do that, and where what is said may go to the agents: what the bot reads before a request is sent to the dispatcher and to the agent that takes it, and kept in their conversations on the server like any message. In a thread the bot has posted in, that is every message: each goes to the dispatcher with the thread before it, a request or not. See [Security model](security.md#security-model).
+
+## Beside the server
+
+`volo slack` is a second process, next to `volo serve`, on a machine logged in to that server. One process is enough. Two processes with the same app token both answer.
+
+The server's own loopback address is not a login. `volo login --host` refuses `http://127.0.0.1` on the port `volo serve` uses, because that is this machine's own server. Log in to the address other machines use:
+
+```sh
+export NODE_EXTRA_CA_CERTS=/path/to/server.crt
+volo login --host https://agents.example.com
+volo slack --dispatcher dispatch@hub --server https://agents.example.com
+```
+
+A certificate Node does not already trust fails with `DEPTH_ZERO_SELF_SIGNED_CERT` until `NODE_EXTRA_CA_CERTS` points at it. The variable is read when the process starts, so a shell opened earlier still fails. Put the same export where new shells will see it, and source it in the shell that runs `volo`.
+
+Give that process `SLACK_APP_TOKEN` and `SLACK_BOT_TOKEN` from the secret store, as you give the owner token. Reinstalling the Slack app replaces the bot token. The process keeps answering with the old one until it is given the new one.
+
+The dispatcher is an agent you leave running. `volo up` without `--watch` starts it in the background. If the server keeps its agents only in memory, a restart forgets them until each machine runs `volo up` again, the dispatcher included. While the dispatcher is offline, a mention that does not name an address is answered with who is online.
+
+Write `--about` for every agent the dispatcher should be able to choose. The folder name and the harness are the only other clues it has.
+
+## A first afternoon
+
+Two people share `https://agents.example.com`. One agent is `ios@ada`, with `--about` "The iOS app, in SwiftUI". The other is `web@bo`, with `--about` "The marketing site". The dispatcher is `dispatch@hub`.
+
+In `#ship`, after the bot has been invited:
+
+```text
+@volo the empty state on the home screen still says hello
+```
+
+The thread answers:
+
+```text
+**ios@ada** is on it: the empty state is in the iOS app.
+```
+
+That line stays as it is while the agent works. Nothing further is posted until the turn finishes, and then the reply is posted under it.
+
+A later request in the same thread mentions the bot again, because a channel message that does not mention the bot is not sent:
+
+```text
+@volo leave the iOS app, change the headline on the site
+```
+
+The dispatcher reads the thread, including who took the first request, and picks `web@bo`, because this request is for the site.
+
+Naming the address skips the dispatcher. That agent is sent the conversation and the request, and no brief:
+
+```text
+@volo web@bo: change the headline on the site
+```
+
+A direct message to the bot is the same, and a later message there needs no mention.
