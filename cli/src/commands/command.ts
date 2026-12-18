@@ -18,6 +18,7 @@ export type Io = {
   isTTY: boolean
   onReady?: (id: string) => void
   promptSecret?: (question: string) => Promise<string>
+  ask?: (question: string) => Promise<string>
   env: NodeJS.ProcessEnv
   hostname?: () => string
   makeClient?: (url: string) => ServerClient
@@ -75,6 +76,9 @@ export const USAGE = `usage: volo <command>
      the address may be plain http, for a private network you trust
   doctor [--fix] [--json]  check this CLI, the servers and the agents here; --fix clears stale worker records
   update                  install the latest version
+  uninstall [--yes] [--offline] [--keep-install]  remove volo from this machine and its servers: its agents with their
+     messages, its logins, its files here and in each agent's folder, and the command itself; it says what first and
+     asks. --offline leaves what is on a server that does not answer; --keep-install keeps the command
   --version
 `
 

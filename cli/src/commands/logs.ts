@@ -2,7 +2,7 @@ import { closeSync, existsSync, fstatSync, openSync, readSync, realpathSync } fr
 import { setTimeout as sleep } from 'node:timers/promises'
 import { listAgents } from '../state/agents.js'
 import { agentId, parseOptions, Refusal, UsageError, type Io } from './command.js'
-import { logFile } from './detach.js'
+import { logFile } from '../state/agents.js'
 
 const POLL_MS = 300
 

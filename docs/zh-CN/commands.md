@@ -23,6 +23,7 @@
 | `volo serve [--port <port>]` | 在前台运行本地 server。`up` 会自行在后台启动它。 |
 | `volo serve --url <https url> --data <folder> [--port <port>] [--http]` | 在本机运行 server，供同一网络中的机器使用，无需 Cloudflare 账号。它的状态和 owner token 保存在该文件夹中。在这里和 `login` 上都加 `--http` 时，地址可以是明文 http，仅用于你信任的私有网络（[你自己的 server](remote.md#your-own-server)）。 |
 | `volo update` | 当 volo 是用 `install.sh` 或 `npm install -g` 安装时，安装最新版本，然后像 `volo doctor --fix` 那样，用新版本重新启动本机正在运行的 agent。 |
+| `volo uninstall` | 把 volo 从本机和它的 server 上移除：先列出要移除的内容并询问（`--yes` 跳过询问）。每个 agent 连同其消息从它所在的每个 server 上删除，然后结束本机在那里的登录；接着停止本机运行的 agent 和本地 server，并删除 `~/.volo`、volo 放在每个 agent 文件夹里的内容（`.volo/uploads` 和它的 Cursor hooks）以及命令本身。有 server 不应答时，它会在本机删除任何东西之前停下；`--offline` 则继续，把那些 agent 留在那里。`--keep-install` 保留命令。它保留你的 volo cloud 账号、`volo serve --data` 文件夹，以及你的 harness 和它们的会话。 |
 | `volo doctor [--fix] [--json]` | 检查此 CLI 是否为最新版本、本地 server 及让它保持运行的 worker、本机已登录的每个 server（能否连通、登录凭据、版本、Cloudflare 每日额度），以及本机保存的每个 agent（它的 harness 是否在 PATH 中且已登录，它的文件夹），并给出每个问题的修复方法。`--fix` 会删除已不再运行的 worker 的记录，并用此版本重新启动旧版本 volo 的 worker：同一个 agent、同一个文件夹、同一条 harness 命令，在后台运行，对话保留。只要其中有一个正在处理消息，或有一个无法按原样重新启动（用 `volo claude` 或 `volo pi` 打开的 session，或 0.16 之前未使用 `--permissions full` 运行的 agent），它就一个也不会停止；它会指出是哪一个，以及该运行什么。`--json` 打印 `ok`，以及每项检查的 `result`（`ok`、`problem` 或 `note`）、`text` 和 `fix`。 |
 | `volo --version` | 打印已安装的版本。 |
 

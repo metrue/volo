@@ -224,7 +224,7 @@ test('registerWorker records this process until its remover runs', () => {
   expect(readdirSync(join(serverDir(), 'workers'))).toEqual([])
 })
 
-test('the background server stops after the last worker is gone, treating a dead pid as gone', async () => {
+test('the background server records its pid while it runs, and stops after the last worker is gone, treating a dead pid as gone', async () => {
   const port = await freePort()
   localOwnerToken()
   mkdirSync(join(serverDir(), 'workers'), { recursive: true })
@@ -235,12 +235,14 @@ test('the background server stops after the last worker is gone, treating a dead
   const done = runLocalServer({ bundle, port, background: true, idle: { checkMs: 50, graceMs: 300 }, onReady: () => { ready = true } })
     .then(() => { stopped = true })
   await until(() => ready)
+  expect(readFileSync(join(serverDir(), 'pid'), 'utf8')).toBe(String(process.pid))
   await new Promise((r) => setTimeout(r, 600))
   expect(stopped).toBe(false)
   remove()
   await until(() => stopped)
   expect(stopped).toBe(true)
   await done
+  expect(existsSync(join(serverDir(), 'pid'))).toBe(false)
 })
 
 test('login to the local server is refused: it needs no login', async () => {

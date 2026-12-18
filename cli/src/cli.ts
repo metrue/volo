@@ -21,6 +21,7 @@ import { send } from './commands/send.js'
 import { serve } from './commands/serve.js'
 import { slack } from './commands/slack.js'
 import { up } from './commands/up.js'
+import { uninstall } from './commands/uninstall.js'
 import { update } from './commands/update.js'
 import { VERSION } from './version.js'
 
@@ -31,7 +32,7 @@ async function version(_argv: string[], io: Io): Promise<number> {
 
 const commands: Record<string, Command> = { up: guarded(up), relay: guarded(serve), login: guarded(login), logout: guarded(logout),
   down: guarded(down), logs: guarded(logs), ls: guarded(ls), send: guarded(send), rotate: guarded(rotate), rm: guarded(rm), room: guarded(room), chat: guarded(chat),
-  serve: guarded(serve), slack: guarded(slack), doctor: guarded(doctor), update, '--version': version }
+  serve: guarded(serve), slack: guarded(slack), doctor: guarded(doctor), update, uninstall: guarded(uninstall), '--version': version }
 
 export async function main(argv: string[], io: Io): Promise<number> {
   const [name, ...rest] = argv
@@ -63,6 +64,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       const muted = new Writable({ write: (_c, _e, done) => done() })
       const r = createInterface({ input: process.stdin, output: muted, terminal: true })
       try { return await r.question('') } finally { r.close(); process.stderr.write('\n') }
+    },
+    ask: async (q) => {
+      const r = createInterface({ input: process.stdin, output: process.stderr })
+      try { return await r.question(`${q} `) } finally { r.close() }
     },
     ...background?.io,
   }
