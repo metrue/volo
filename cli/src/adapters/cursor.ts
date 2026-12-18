@@ -1,5 +1,5 @@
 import type { Adapter } from './index.js'
-import { refuse, rules, valuesOf } from './options.js'
+import { alone, refuse, rules, valuesOf } from './options.js'
 import { oneLine, parseEvent, textOf, toolLine } from './progress.js'
 
 export const cursor: Adapter = {
@@ -10,11 +10,14 @@ export const cursor: Adapter = {
   permissions: { said: 'changes files and runs commands without asking; volo up \'cursor-agent --mode plan\' keeps it to reading',
     options: ['--mode', '--plan', '--force', '-f', '--yolo'] },
   rules: {
-    ...rules(['-p', '--print', '--output-format', '--trust'], refuse.volo),
+    ...rules(['-p', '--print', '--output-format'], alone(refuse.volo)),
+    '--trust': refuse.volo,
     '--resume': { adopt: true },
     '--continue': refuse.picks('--resume <id>'),
     ...rules(['--worktree', '-w'], refuse.unnamedWorktree),
     ...rules(['--list-models', '-h', '--help', '-v', '--version'], refuse.prints),
+    ...rules(['persist', 'install-shell-integration', 'uninstall-shell-integration', 'login', 'logout', 'mcp', 'plugin', 'worker',
+      'status', 'whoami', 'models', 'team', 'bedrock', 'about', 'update', 'create-chat', 'generate-rule', 'rule', 'help'], refuse.command),
   },
   takes: ['--api-key', '-H', '--header', '-e', '--endpoint', '--mode', '--model', '--sandbox', '--workspace', '--add-dir', '--plugin-dir',
     '--worktree-base'],

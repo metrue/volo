@@ -14,6 +14,8 @@ export type ToChannel = Delivery | { verdict: { id: string; allow: boolean } }
 export type Listener = { signal(s: Signal): void; channel(connected: boolean): void }
 // What the session needs of the bridge, so a test can stand in for it.
 export type Edges = { deliver(d: Delivery): boolean; verdict(id: string, allow: boolean): boolean; listen(on: Listener): void }
+// What one of Cursor's hooks tells, and the hook's connection, which the stop hook keeps open.
+export type Hooked = (hook: Record<string, unknown>, from: Socket) => void
 
 const MAX_BODY = 8 * 1024 * 1024
 
@@ -28,6 +30,7 @@ export class Bridge implements Edges {
   private channel?: Socket
   private on?: Listener
   private early: Array<(on: Listener) => void> = []
+  private hooked?: Hooked
 
   private constructor(readonly url: string, readonly socket: string, private http: Server, private local: SocketServer) {}
 
@@ -66,6 +69,10 @@ export class Bridge implements Edges {
     return true
   }
 
+  takeHooks(take: Hooked) {
+    this.hooked = take
+  }
+
   listen(on: Listener) {
     this.on = on
     for (const tell of this.early.splice(0)) tell(on)
@@ -84,17 +91,18 @@ export class Bridge implements Edges {
     this.tell((on) => on.signal(s))
   }
 
-  private tell(what: (on: Listener) => void) {
+  tell(what: (on: Listener) => void) {
     if (this.on) what(this.on)
     else this.early.push(what)
   }
 
   // Claude's SessionStart hook sends one signal and goes; the channel says so and stays. Pi's extension is the channel,
-  // and sends the session's signals too.
+  // and sends the session's signals too. Each of Cursor's hooks sends what it was told.
   private accept(c: Socket) {
     c.on('error', () => {})
     createInterface({ input: c }).on('line', (line) => {
-      const m = parse(line) as { signal?: Signal; channel?: unknown } | null | undefined
+      const m = parse(line) as { signal?: Signal; channel?: unknown; hook?: unknown } | null | undefined
+      if (m?.hook && typeof m.hook === 'object') return this.hooked?.(m.hook as Record<string, unknown>, c)
       const s = m?.signal
       if (typeof s?.type === 'string') this.tell((on) => on.signal(s))
       if (m?.channel !== true) return

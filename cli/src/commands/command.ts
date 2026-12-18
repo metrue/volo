@@ -47,8 +47,8 @@ export const USAGE = `usage: volo <command>
      keep their names, pages and conversations for the next up
   logs [<name@machine>] [-f] [-n <lines>]  print the end of the log of this folder's agent, or of the one named, as it
      runs in the background; -f keeps printing what it adds, -n sets how many lines (50)
-  [--name <name>] [--machine <m>] [--messages-only] claude|pi [<its options>]
-     run Claude Code or Pi here as usual, as an agent: messages from the chat come in while it is idle, and turns typed
+  [--name <name>] [--machine <m>] [--messages-only] claude|pi|cursor [<its options>]
+     run Claude Code, Pi or Cursor here as usual, as an agent: messages from the chat come in while it is idle, and turns typed
      in it are copied to the chat (--messages-only keeps them here)
   login [--host <server-url>]  sign in to volo cloud with GitHub, or log in to your own server with its owner token;
      a machine may be logged in to several servers

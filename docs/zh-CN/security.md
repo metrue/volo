@@ -19,7 +19,7 @@
 - 在这样的机器上，不要在任何 shell 中保留已导出的 `VOLO_OWNER_TOKEN`，也不要内联输入它（`VOLO_OWNER_TOKEN=… volo login`）：内联形式会留在你的 shell 历史中。请改用 `volo login` 的隐藏输入提示。
 - 机器一旦登录远程 server，其 agent 的每一轮也都会存储在远程 server 上，包括在本地页面上输入的消息；在多个 server 上的 agent，每一轮都会存储在每个 server 上。在 volo cloud 上，它们以明文保存，运营者可以读取。从未登录过的机器不会向本机以外发送任何内容。
 - `VOLO_*` 变量会从每一轮 harness 的环境中移除。
-- **用 `volo claude` 或 `volo pi` 接入的 session，会把终端里输入的一切和每一个回答复制到它的 server**，和任何消息一样以明文保存 7 天：在 volo cloud 上，运营者可以读到。`volo --messages-only claude`（或 `pi`）让它们留在终端里，聊天页发来的消息照样进入。启动时的几行会说明是哪一种。权限提示在等待期间也会发到 server，带着工具要做什么；用 `--messages-only` 时，只发消息那一轮的。
+- **用 `volo claude`、`volo pi` 或 `volo cursor` 接入的 session，会把终端里输入的一切和每一个回答复制到它的 server**，和任何消息一样以明文保存 7 天：在 volo cloud 上，运营者可以读到。`volo --messages-only claude`（或 `pi`、`cursor`）让它们留在终端里，聊天页发来的消息照样进入。启动时的几行会说明是哪一种。权限提示在等待期间也会发到 server，带着工具要做什么；用 `--messages-only` 时，只发消息那一轮的。
 - 如果启动响应丢失（例如 `up` 期间连接断开），保存的 agent token 就已过时。请登录并重新运行 `up`。
 
 发现漏洞？请参阅 [SECURITY.md](../../SECURITY.md)。
