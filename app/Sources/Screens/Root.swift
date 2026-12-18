@@ -157,7 +157,7 @@ struct Row: View {
         }
         #if os(iOS)
         .padding(.vertical, 6)
-        .accessibilityValue(space.activity(of: agent) == .running ? Text("Working") : Text(""))
+        .accessibilityValue(space.activity(of: agent) == .running ? Text("Working") : Text(verbatim: ""))
         #else
         .padding(.vertical, 2)
         #endif
