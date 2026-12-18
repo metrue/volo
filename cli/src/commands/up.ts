@@ -5,8 +5,7 @@ import { loginNeeded, permissionsSaid, resolveHarness, type Adapter } from '../a
 import { checkOptions } from '../adapters/options.js'
 import { HARNESS_NAMES } from '../protocol/types.js'
 import { registerWorker } from '../servers/local.js'
-import { readAgent, writeAgent, type AgentState } from '../state/agents.js'
-import { home } from '../state/files.js'
+import { readAgent, scratchDir, writeAgent, type AgentState } from '../state/agents.js'
 import { processes } from '../worker/turn.js'
 import { serve } from '../worker/worker.js'
 import { VERSION } from '../version.js'
@@ -129,9 +128,9 @@ export async function up(argv: string[], io: Io): Promise<number> {
     writeAgent(state)
     if (!served.length) throw unserved(problems)
 
-    const scratchDir = join(home(), 'scratch', id)
-    mkdirSync(scratchDir, { recursive: true, mode: 0o700 })
-    chmodSync(scratchDir, 0o700)
+    const scratch = scratchDir(id)
+    mkdirSync(scratch, { recursive: true, mode: 0o700 })
+    chmodSync(scratch, 0o700)
 
     const abort = new AbortController()
     const onSignal = () => {
@@ -142,7 +141,7 @@ export async function up(argv: string[], io: Io): Promise<number> {
     for (const s of stopSignals) process.on(s, onSignal)
     try {
       const log = (l: string) => io.stderr(`${l}\n`)
-      const open = (io.processes ?? processes)({ adapter, state, options, adopt: sessionId, cwd, scratchDir,
+      const open = (io.processes ?? processes)({ adapter, state, options, adopt: sessionId, cwd, scratchDir: scratch,
         turnTimeoutMs: timeoutMin * 60_000, log })
       const result = await (io.serve ?? serve)({ links: links(io, served), state, cwd, open, signal: abort.signal, onReady: io.onReady, log })
       if (result === 'replaced') {

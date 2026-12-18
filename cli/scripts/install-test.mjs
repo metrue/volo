@@ -1,9 +1,9 @@
 // Serves release-assets.mjs output (built for this platform) as volo.science does, a file for each key, installs it with
-// `curl .../install.sh | sh`, smoke-tests the install, checks that a bad checksum installs nothing, and updates twice.
+// `curl .../install.sh | sh`, smoke-tests the install, checks that a bad checksum installs nothing, updates twice, and uninstalls.
 // Last, the install is made one from before bin/volo: it updates, and going back to it by hand still runs.
 // Usage: node scripts/install-test.mjs <assets dir>
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -78,7 +78,14 @@ try {
   symlinkSync('versions/99.0.1', join(dir, 'current'))
   const back = await run(bin, ['--version'], { env })
   if (back.output.trim() !== version) fail(`gone back by hand to the version before bin/volo, volo --version said:\n${back.output}`)
-  console.log(`install test passed: volo ${version} for ${platform}, a bad checksum refused, updated twice, and from before bin/volo`)
+
+  mkdirSync(join(home, '.volo', 'logs'), { recursive: true })
+  writeFileSync(join(home, '.volo', 'logs', 'a-b.log'), '')
+  const gone = await run(bin, ['uninstall', '--yes'], { env })
+  if (gone.status !== 0) fail(`volo uninstall failed:\n${gone.output}`)
+  const left = [dir, bin, join(home, '.volo')].filter((p) => { try { lstatSync(p); return true } catch { return false } })
+  if (left.length) fail(`volo uninstall left ${left.join(', ')}:\n${gone.output}`)
+  console.log(`install test passed: volo ${version} for ${platform}, a bad checksum refused, updated twice, from before bin/volo, and uninstalled`)
 } finally {
   server.close()
   server.closeAllConnections()

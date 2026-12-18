@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -539,12 +539,16 @@ test('owner commands after logout say to log in', async () => {
   expect(s.err()).toContain('volo login')
 })
 
-test('rm deletes on the server and removes local state', async () => {
+test('rm deletes on the server and removes everything of the agent here: its record, lock, log and scratch folder', async () => {
   login(); saveAgent()
+  for (const dir of ['logs', 'scratch/rev-air']) mkdirSync(join(home, dir), { recursive: true })
+  for (const file of ['logs/rev-air.log', 'agents/rev-air.lock', 'scratch/rev-air/settings.json', 'logs/api-air.log']) writeFileSync(join(home, file), '')
   const s = setup()
   expect(await main(['rm', 'rev@air'], s.io)).toBe(0)
   expect(s.calls).toContainEqual(['remove', OWNER, 'rev-air'])
-  expect(readAgent('rev-air')).toBeUndefined()
+  expect(readdirSync(join(home, 'agents'))).toEqual([])
+  expect(readdirSync(join(home, 'logs'))).toEqual(['api-air.log'])
+  expect(readdirSync(join(home, 'scratch'))).toEqual([])
 })
 
 test('rm of an agent without local state still deletes on the server', async () => {
@@ -960,4 +964,80 @@ test('a close spelling or an alias is that harness, and an unknown name is not',
   const unknown = setup()
   expect(await main(['up', 'vim'], unknown.io)).toBe(2)
   expect(unknown.err()).toContain('Unknown harness "vim" (expected claude, codex, pi or cursor)')
+})
+
+// An agent of this machine on a server it is logged in to, working in a folder with a file sent with a message, a file
+// of yours in .volo, and volo's entries beside yours in Cursor's hooks file.
+function uninstallable() {
+  login()
+  const work = tmp('volo-work-')
+  writeAgent({ id: 'rev-air', address: 'rev@air', harness: 'cursor', started: false, cwd: work,
+    links: { local: { relay: 'http://localhost:8787', agentToken: AGENT }, 'server.test': { relay: 'https://server.test', agentToken: AGENT } } })
+  mkdirSync(join(work, '.volo', 'uploads', 'm1'), { recursive: true })
+  writeFileSync(join(work, '.volo', 'uploads', 'm1', 'a.png'), '')
+  writeFileSync(join(work, '.volo', '.gitignore'), '*\n')
+  mkdirSync(join(work, '.cursor'))
+  writeFileSync(join(work, '.cursor', 'hooks.json'), JSON.stringify({ version: 1, hooks: { stop: [{ command: 'say done' }, { command: 'true', volo: true }] } }))
+  return work
+}
+
+test('uninstall says what it removes and asks; no answer but yes removes nothing, and with no terminal it needs --yes', async () => {
+  const work = uninstallable()
+  const s = setup({ isTTY: true })
+  s.io.ask = async () => 'n'
+  expect(await main(['uninstall', '--keep-install'], s.io)).toBe(1)
+  expect(s.out()).toContain('rev@air, on this machine\'s server and https://server.test, with its messages')
+  expect(s.out()).toContain('logins     https://server.test')
+  expect(s.out()).toContain(`${join(work, '.volo')}`)
+  expect(s.out()).toContain('It keeps your harnesses and their sessions, and the volo command.')
+  expect(s.out()).toMatch(/Nothing removed\.\n$/)
+  const quiet = setup()
+  expect(await main(['uninstall', '--keep-install'], quiet.io)).toBe(1)
+  expect(quiet.err()).toContain('run it in a terminal, or with --yes')
+  expect(s.calls.concat(quiet.calls).filter((c) => c[0] === 'remove' || c[0] === 'logout')).toEqual([])
+  expect(readAgent('rev-air')).toBeDefined()
+  expect(existsSync(join(work, '.volo', 'uploads'))).toBe(true)
+})
+
+test('uninstall removes the agents on their servers and the logins, then volo\'s files here and in their folders, leaving yours', async () => {
+  const work = uninstallable()
+  writeFileSync(join(work, '.volo', 'notes.md'), 'mine')
+  const s = setup()
+  expect(await main(['uninstall', '--yes', '--keep-install'], s.io)).toBe(0)
+  expect(s.calls.filter((c) => c[0] === 'remove' || c[0] === 'logout')).toEqual([['remove', OWNER, 'rev-air'], ['logout', OWNER]])
+  expect(existsSync(home)).toBe(false)
+  expect(readdirSync(join(work, '.volo'))).toEqual(['notes.md'])
+  expect(JSON.parse(readFileSync(join(work, '.cursor', 'hooks.json'), 'utf8'))).toEqual({ version: 1, hooks: { stop: [{ command: 'say done' }] } })
+  expect(s.out()).toMatch(/volo is uninstalled\.\n$/)
+})
+
+test('a server that does not answer stops uninstall before anything here goes; --offline leaves what is there', async () => {
+  const work = uninstallable()
+  const s = setup({ removeErrorOn: { 'https://server.test': new Error('fetch failed') } })
+  expect(await main(['uninstall', '--yes', '--keep-install'], s.io)).toBe(1)
+  expect(s.err()).toContain('https://server.test did not answer: fetch failed')
+  expect(s.err()).toContain('Nothing on this machine was removed.')
+  expect(readAgent('rev-air')).toBeDefined()
+  expect(await main(['uninstall', '--yes', '--keep-install', '--offline'], s.io)).toBe(0)
+  expect(existsSync(home)).toBe(false)
+  expect(existsSync(join(work, '.volo'))).toBe(false)
+  expect(existsSync(join(work, '.cursor', 'hooks.json'))).toBe(true)
+})
+
+test('uninstall leaves a session open in a terminal alone: it is quit there first', async () => {
+  login(); saveAgent()
+  const stop = registerWorker({ id: 'rev-air' })
+  try {
+    const s = setup()
+    expect(await main(['uninstall', '--yes', '--keep-install'], s.io)).toBe(1)
+    expect(s.err()).toContain('Quit the sessions open in a terminal first: rev@air.')
+    expect(readAgent('rev-air')).toBeDefined()
+  } finally { stop() }
+})
+
+test('uninstall of a volo that install.sh and npm did not install says it stays', async () => {
+  login()
+  const s = setup()
+  expect(await main(['uninstall', '--yes'], s.io)).toBe(0)
+  expect(s.out()).toContain('This volo was not installed by install.sh or "npm install -g": remove it the way it was installed.')
 })

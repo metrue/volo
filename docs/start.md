@@ -27,7 +27,7 @@ On each machine that runs agents or sends messages:
 curl -fsSL https://volo.science/install.sh | sh
 ```
 
-This installs `volo` in `~/.local/bin` after checking the download against its published checksum. It needs Node 22 or later, on macOS or Linux (x64 or arm64, glibc). `volo update` installs the latest version later. With npm instead: `npm install -g @metrue/volo`; `volo update` works there too.
+This installs `volo` in `~/.local/bin` after checking the download against its published checksum. It needs Node 22 or later, on macOS or Linux (x64 or arm64, glibc). `volo update` installs the latest version later. With npm instead: `npm install -g @metrue/volo`; `volo update` works there too. `volo uninstall` removes it again, with everything volo keeps here and on its servers.
 
 **Or ask your agent.** Paste this into Claude Code, Codex, Pi or Cursor CLI, and it installs volo, starts an agent and checks that it answers, asking you before anything that needs your say:
 
