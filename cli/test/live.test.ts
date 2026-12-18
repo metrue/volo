@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { claude } from '../src/adapters/claude.js'
+import { cursor } from '../src/adapters/cursor.js'
 import { pi } from '../src/adapters/pi.js'
 import { harnessAt, readSettings, scan, sessionName, voloOptions, withHooks } from '../src/commands/live.js'
 import { asName, liveNameFor } from '../src/commands/names.js'
@@ -20,6 +21,7 @@ test.each([
   [['--name=mile', '--machine', 'mbp', '--messages-only', 'claude'], 4],
   [['--name', 'claude', 'claude'], 2],
   [['--messages-only', 'pi', '--model', 'deepseek-v4-pro'], 1],
+  [['--name', 'api', 'cursor', '--mode', 'plan'], 2],
   [['up', 'claude'], -1],
   [['--new', 'claude'], -1],
   [['--name'], -1],
@@ -50,6 +52,19 @@ test.each([
   [['--model', 'list'], { rest: ['--model', 'list'] }],
   [['-c', 'fix the bug', 'update'], { rest: ['-c', 'fix the bug', 'update'] }],
 ])('volo reads pi %j as %j', (options, seen) => { expect(scan(pi, options)).toEqual(seen) })
+
+test.each([
+  [['-p', 'hi'], undefined],
+  [['--print', '--output-format', 'json'], undefined],
+  [['--list-models'], undefined],
+  [['status'], undefined],
+  [['mcp', 'list'], undefined],
+  [['--model', 'auto', 'update'], undefined],
+  [['--trust', '--mode', 'plan'], { rest: ['--trust', '--mode', 'plan'] }],
+  [['--resume', 'abc'], { rest: ['--resume', 'abc'] }],
+  [['ls'], { rest: ['ls'] }],
+  [['fix the bug'], { rest: ['fix the bug'] }],
+])('volo reads cursor-agent %j as %j', (options, seen) => { expect(scan(cursor, options)).toEqual(seen) })
 
 test('your settings, as a file or JSON, keep your hooks, with volo\'s after them on each event', () => {
   const file = join(home, 'mine.json'), mine = { model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }] } }
@@ -111,6 +126,11 @@ test.each([
   [['--name', '!!!'], undefined], [['--', '--name', 'x'], undefined], [['--name', 'a'.repeat(40)], 'a'.repeat(31)],
   [['-n', 'first', '--name', 'last'], 'last'],
 ])('the session name in %j names the agent %s', (options, name) => expect(asName(sessionName(options) ?? '')).toBe(name))
+
+test('the name is volo\'s alone for a harness that names no session, as Cursor', () => {
+  expect(voloOptions(['--name', 'api', '--mode', 'plan', '-n=x', 'fix it', '--', '--name', 'y'], false))
+    .toEqual({ ours: { name: 'x' }, options: ['--mode', 'plan', 'fix it', '--', '--name', 'y'] })
+})
 
 test.each([
   [['--messages-only', '-c'], { 'messages-only': true }, ['-c']],

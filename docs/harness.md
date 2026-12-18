@@ -54,9 +54,9 @@ The agent keeps its name, addresses and page, and its next message starts a new 
 
 ## Join a session you opened yourself
 
-To reach a Claude Code or Pi session from the chat, start it through volo: `volo claude` or `volo pi` in your project's folder, with the options you always use.
+To reach a Claude Code, Pi or Cursor session from the chat, start it through volo: `volo claude`, `volo pi` or `volo cursor` in your project's folder, with the options you always use.
 
-A session already open in a terminal cannot be joined while it runs. Quit it (`/exit` in Claude Code, `/quit` in Pi), and open it again through volo in the same folder:
+A session already open in a terminal cannot be joined while it runs. Quit it (`/exit` in Claude Code, `/quit` in Pi, Ctrl+C twice in Cursor), and open it again through volo in the same folder:
 
 ```sh
 volo pi -c                    # or: volo claude -c
@@ -72,7 +72,7 @@ The agent is `app`, named after the folder; give it a name of your own with `--n
 
 The rest of this section is the detail.
 
-`volo up` runs the harness once for each message, with no one at the terminal; `volo claude` and `volo pi` join the session you drive yourself. For Claude Code:
+`volo up` runs the harness once for each message, with no one at the terminal; `volo claude`, `volo pi` and `volo cursor` join the session you drive yourself. For Claude Code:
 
 ```sh
 volo claude --model opus                 # the agent is named after the folder: app
@@ -120,6 +120,26 @@ Pi runs as it would without volo, and the session is an agent as a Claude Code o
 volo adds `-e` with volo's extension to `pi`, which tells volo what the session does and hands Pi the messages, and `--volo-socket` with the path of a socket only you can open, where the extension finds volo. Nothing of volo is in Pi's environment, so the tools Pi runs see none of it. In our runs, Pi 0.83.0 loaded the extension, and the agent came online, 4 to 6 s after it started.
 
 With `-p`, `--print`, `--mode`, `--export`, `--list-models`, `--help`, `--version` or one of Pi's commands such as `pi install`, or when its input or output is not a terminal, volo runs `pi` as you typed it and joins nothing. Starting `volo pi` again in the same folder reuses the folder's agent of Pi.
+
+For Cursor:
+
+```sh
+volo cursor                              # the agent app, in Cursor's chat in your terminal
+volo --name api cursor --mode plan
+```
+
+Cursor runs as it would without volo, and the session is an agent as a Claude Code one is, with one difference: Cursor takes a prompt from outside only as the follow-up to a turn that has just ended. So volo's hook stays at the end of each turn, and hands Cursor a message when one comes:
+
+- **The agent takes messages once a turn has run in the terminal.** Type a first prompt after Cursor starts: a message sent before then waits, and the chat says why.
+- **A message goes in once the turn in the terminal ends**, with its steps in the chat, and its answer is what Cursor said after its last tool call. A prompt you queue during a turn runs before it.
+- **Turns you type are copied to the chat**, marked "typed in the terminal". A line marks where a new Cursor chat began (a start, `/new`): the next message goes into that chat.
+- **Esc stops a message's turn**, and the chat shows "stopped in the terminal". After Esc, Cursor runs no follow-up until a turn has run in the terminal, so the next message waits until you type one.
+- **Permission prompts stay in the terminal**: answer them there.
+- **When you quit** (Ctrl+C twice), `volo cursor` ends with Cursor's exit code, and the chat shows the session closed.
+
+volo adds `--plugin-dir` with volo's plugin to `cursor-agent`: its hooks tell volo what the session does, and the one at the end of a turn hands Cursor the messages. In our runs (Cursor CLI 2026.12.15), Cursor ran a plugin's hooks only for events that also had a hook in the project's `.cursor/hooks.json`. So volo adds do-nothing entries there (`"command": "true"`, marked `"volo": true`) beside yours, says so when it starts, and takes them out when the session ends, with the file if volo made it.
+
+With `-p`, `--print`, `--output-format`, `--list-models`, `--help`, `--version` or one of Cursor's commands such as `cursor-agent status`, or when its input or output is not a terminal, volo runs `cursor-agent` as you typed it and joins nothing. `--name` is volo's alone: Cursor does not name its chats.
 
 ## Which harness options work
 
