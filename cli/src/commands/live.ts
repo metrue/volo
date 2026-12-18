@@ -5,10 +5,12 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { claude } from '../adapters/claude.js'
+import { cursor } from '../adapters/cursor.js'
 import type { Adapter } from '../adapters/index.js'
 import { ruleFor } from '../adapters/options.js'
 import { pi } from '../adapters/pi.js'
-import { Bridge, type Listener } from '../live/bridge.js'
+import { Bridge, type Edges, type Listener } from '../live/bridge.js'
+import { addHooks, Cursor, CURSOR, dropHooks, plugin } from '../live/cursor.js'
 import { CLAUDE } from '../live/hooks.js'
 import { config } from '../live/mcp.js'
 import { live as session, type Texts } from '../live/session.js'
@@ -36,9 +38,13 @@ const ENDING_MS = 5000
 const UNUSED_MS = 7 * 24 * 3600_000
 
 type Seen = { merged?: string; rest: string[] }
+type Place = { id: string; cwd: string; machine: string }
+// How the harness starts joined to the bridge: its arguments, and the session's edges, the bridge or a layer in front
+// of it; said is what volo set up for it, undone by undo once the session ends.
+type Launch = { args: string[]; edges: Edges; said?: string; undo?: () => void }
 // A harness volo joins in a terminal: merges names the option volo takes out of the given ones to merge its own into,
-// and launch gives the harness's arguments, joined to the bridge, for the agent of that id.
-type Joinable = { adapter: Adapter; texts: Texts; merges?: string; launch(bridge: Bridge, id: string, seen: Seen): string[] }
+// and launch starts it for the agent at a place.
+type Joinable = { adapter: Adapter; texts: Texts; merges?: string; launch(bridge: Bridge, at: Place, seen: Seen): Launch }
 
 const PI: Texts = { name: 'Pi', starting: "Pi is starting; if this stays, it did not load volo's extension (see its terminal)",
   noChannel: "waiting for volo's extension in Pi", channelStopped: "volo's extension stopped in this session; /reload in the terminal",
@@ -46,10 +52,12 @@ const PI: Texts = { name: 'Pi', starting: "Pi is starting; if this stays, it did
 
 const JOINABLE: Record<string, Joinable> = {
   claude: { adapter: claude, texts: CLAUDE, merges: '--settings', launch: launchClaude },
-  pi: { adapter: pi, texts: PI, launch: (bridge, _, seen) => ['-e', script('pi'), `--volo-socket=${bridge.socket}`, ...seen.rest] },
+  pi: { adapter: pi, texts: PI,
+    launch: (bridge, _, seen) => ({ args: ['-e', script('pi'), `--volo-socket=${bridge.socket}`, ...seen.rest], edges: bridge }) },
+  cursor: { adapter: cursor, texts: CURSOR, launch: launchCursor },
 }
 
-// volo [--name <name>] [--machine <m>] [--messages-only] <claude|pi> [its options]: where the harness word is, or -1.
+// volo [--name <name>] [--machine <m>] [--messages-only] <claude|pi|cursor> [its options]: where the harness word is, or -1.
 export function harnessAt(argv: string[]): number {
   for (let i = 0; i < argv.length; i++) {
     if (Object.hasOwn(JOINABLE, argv[i])) return i
@@ -72,14 +80,18 @@ export function sessionName(options: string[]): string | undefined {
   return given
 }
 
-// volo's options that neither harness has, wherever they are given: "volo pi --messages-only" as "volo --messages-only pi".
-export function voloOptions(options: string[]): { ours: { machine?: string; 'messages-only'?: boolean }; options: string[] } {
-  const ours: { machine?: string; 'messages-only'?: boolean } = {}, rest: string[] = []
+type Ours = { name?: string; machine?: string; 'messages-only'?: boolean }
+
+// volo's options that the harness does not have, wherever they are given: "volo pi --messages-only" as
+// "volo --messages-only pi", and "volo cursor --name api" as "volo --name api cursor", since Cursor names no session.
+export function voloOptions(options: string[], names = true): { ours: Ours; options: string[] } {
+  const ours: Ours = {}, rest: string[] = []
   for (let i = 0; i < options.length; i++) {
     const [option, value] = options[i].split(/=(.*)/s)
     if (option === '--') { rest.push(...options.slice(i)); break }
     if (option === '--messages-only' && value === undefined) ours['messages-only'] = true
     else if (option === '--machine') ours.machine = value ?? options[++i]
+    else if (!names && (option === '--name' || option === '-n')) ours.name = value ?? options[++i]
     else rest.push(options[i])
   }
   return { ours, options: rest }
@@ -136,13 +148,28 @@ function hooks(bridge: Bridge): Record<string, unknown[]> {
 }
 
 // claude with volo's hooks after your own, in settings of its own, and volo's channel.
-function launchClaude(bridge: Bridge, id: string, seen: Seen): string[] {
+function launchClaude(bridge: Bridge, { id }: Place, seen: Seen): Launch {
   const scratchDir = join(home(), 'scratch', id)
   ensureDir(scratchDir)
   const settings = join(scratchDir, 'settings.json'), mcp = join(scratchDir, 'mcp.json')
   writeFileSync(settings, JSON.stringify(withHooks(readSettings(seen.merged), hooks(bridge))), { mode: 0o600 })
   writeFileSync(mcp, config(script('channel'), bridge.socket, String(process.pid)), { mode: 0o600 })
-  return [`--settings=${settings}`, `--mcp-config=${mcp}`, '--dangerously-load-development-channels=server:volo', ...seen.rest]
+  return { args: [`--settings=${settings}`, `--mcp-config=${mcp}`, '--dangerously-load-development-channels=server:volo', ...seen.rest],
+    edges: bridge }
+}
+
+// cursor-agent with volo's hooks in a plugin of its own, beside your plugins, and the do-nothing entries Cursor needs in
+// the project's hooks file, which stay while another volo cursor runs in the folder.
+function launchCursor(bridge: Bridge, { id, cwd, machine }: Place, seen: Seen): Launch {
+  const dir = join(home(), 'scratch', id, 'cursor')
+  plugin(dir, [process.execPath, script('followup'), bridge.socket].map(quote).join(' '))
+  const added = addHooks(cwd)
+  const undo = () => {
+    const others = agentsIn(cwd, machine, (a) => Boolean(a.live) && a.harness === 'cursor' && a.id !== id)
+    if (others.every((a) => { const release = lockAgent(a.id); release?.(); return Boolean(release) })) dropHooks(cwd)
+  }
+  return { args: ['--plugin-dir', dir, ...seen.rest], edges: new Cursor(bridge), undo,
+    ...added && { said: "added do-nothing entries to .cursor/hooks.json, which Cursor needs to run volo's hooks; they go when this session ends" } }
 }
 
 type Exit = { code: number; reason: string }
@@ -171,11 +198,11 @@ function run(command: string, args: string[], io: Io): Promise<Exit> {
 // a terminal for its input and output is joined.
 export async function live(argv: string[], io: Io): Promise<number> {
   const at = harnessAt(argv), h = JOINABLE[argv[at]], { harness, command } = h.adapter
-  const before = parseOptions(argv.slice(0, at), OPTIONS).values, { ours, options: theirs } = voloOptions(argv.slice(at + 1))
+  const before = parseOptions(argv.slice(0, at), OPTIONS).values, { ours, options: theirs } = voloOptions(argv.slice(at + 1), h.adapter.takes.includes('--name'))
   const values = { ...ours, ...before }
   const named = sessionName(theirs)
   // One name for both: the session takes the agent's when only volo was given one.
-  const options = values.name && !named ? [...theirs, '--name', values.name] : theirs
+  const options = values.name && !named && h.adapter.takes.includes('--name') ? [...theirs, '--name', values.name] : theirs
   const seen = io.isTTY ? scan(h.adapter, options, h.merges) : undefined
   const { name: given, machine } = addressOf({ ...values, name: values.name ?? (named && asName(named)) }, io)
   const alone = () => run(command, options, io).then((exit) => exit.code)
@@ -187,7 +214,8 @@ export async function live(argv: string[], io: Io): Promise<number> {
     io.stderr(`volo: ${ready.message}; ${command} starts without volo.\n`)
     return alone()
   }
-  const { name, release, bridge, saved, args } = ready
+  const { name, release, bridge, saved, launch } = ready
+  const { edges } = launch
 
   const id = `${name}-${machine}`, address = `${name}@${machine}`
   const fd = openLog(id), log = (line: string) => writeSync(fd, `${line}\n`)
@@ -195,7 +223,7 @@ export async function live(argv: string[], io: Io): Promise<number> {
   process.on('uncaughtException', (e) => log(`volo: ${e.stack}`)).on('unhandledRejection', (e) => log(`volo: ${e}`))
   const quiet: Io = { ...io, isTTY: false, stdout: (s) => writeSync(fd, s), stderr: (s) => writeSync(fd, s) }
   const unregister = registerWorker({ id })
-  const leave = () => { unregister(); bridge.close(); release() }
+  const leave = () => { unregister(); bridge.close(); launch.undo?.(); release() }
   const joining = enrolLive(quiet, saved, { name, machine, cwd, harness }).catch((e: Error) => e)
   const early = await Promise.race([joining, sleep(JOIN_MS)])
   if (early instanceof Error) {
@@ -204,20 +232,21 @@ export async function live(argv: string[], io: Io): Promise<number> {
     leave()
     return alone()
   }
-  if (early) announce(io, early, address, messagesOnly, command)
+  if (early) announce(io, early, address, messagesOnly, harness)
   else io.stderr(`volo: ${address} joins the chat once its servers answer (log: ${logFile(id)})\n`)
+  if (launch.said) io.stderr(`volo: ${launch.said}\n`)
 
-  const exited = run(command, args, io)
+  const exited = run(command, launch.args, io)
   const abort = new AbortController()
   const served = joining.then(async (j) => {
     if (j instanceof Error) throw j
     void tidy(quiet, id, cwd, machine, log).catch((e: Error) => log(`volo did not tidy: ${e.message}`))
     const r = await serve({ links: links(quiet, j.served), state: j.state, cwd, signal: abort.signal, log,
-      open: session(bridge, { texts: h.texts, messagesOnly, exited: exited.then((x) => x.reason) }) })
+      open: session(edges, { texts: h.texts, messagesOnly, exited: exited.then((x) => x.reason) }) })
     if (r === 'replaced') log(`another volo took over ${address}`)
   }).catch((e: Error) => {
     log(`volo does not serve ${address}: ${e.message}`)
-    bridge.listen(ignore)
+    edges.listen(ignore)
   })
   const { code } = await exited
   await Promise.race([served, sleep(ENDING_MS)])
@@ -231,15 +260,15 @@ async function prepare(given: string | undefined, machine: string, cwd: string, 
   let release: (() => void) | undefined, bridge: Bridge | undefined
   const take = (n: string) => Boolean(release = lockAgent(`${n}-${machine}`))
   try {
-    const { harness, command } = h.adapter, name = given ?? liveNameFor(harness, machine, cwd, take)
+    const { harness } = h.adapter, name = given ?? liveNameFor(harness, machine, cwd, take)
     if (given && !take(given)) throw new Refusal(`${given}@${machine} runs in another terminal`)
     const saved = readAgent(`${name}-${machine}`)
     if (saved && (!saved.live || saved.harness !== harness)) {
-      throw new Refusal(`${saved.address} is an agent of "volo ${saved.live ? saved.harness : 'up'}"; give volo ${command} another --name`)
+      throw new Refusal(`${saved.address} is an agent of "volo ${saved.live ? saved.harness : 'up'}"; give volo ${harness} another --name`)
     }
     if (saved?.cwd && saved.cwd !== cwd) throw new Refusal(`${saved.address} works in ${saved.cwd}`)
     bridge = await Bridge.open()
-    return { name, release: release!, bridge, saved, args: h.launch(bridge, `${name}-${machine}`, seen) }
+    return { name, release: release!, bridge, saved, launch: h.launch(bridge, { id: `${name}-${machine}`, cwd, machine }, seen) }
   } catch (e) {
     release?.()
     bridge?.close()
@@ -263,12 +292,12 @@ async function enrolLive(io: Io, saved: AgentState | undefined, a: { name: strin
   return { ...r, state }
 }
 
-function announce(io: Io, j: Joined, address: string, messagesOnly: boolean, command: string) {
+function announce(io: Io, j: Joined, address: string, messagesOnly: boolean, harness: Harness) {
   for (const [link, problem] of j.problems) io.stderr(`volo: the ${link} address is not served: ${problem}\n`)
   const urls = j.served.map((e) => e.address.url)
   io.stderr(`volo: ${address}, in the chat at ${j.served.map((e) => chatLink(e.address.url, e.reg.id)).join(' and ')}\n`)
   io.stderr(messagesOnly ? 'volo: turns typed here stay here\n' : `volo: turns typed here are copied to the chat and kept on ` +
-    `${urls.map((u) => serverName(u, io.env)).join(' and ')} for 7 days, in plain text; "volo --messages-only ${command}" keeps them here\n`)
+    `${urls.map((u) => serverName(u, io.env)).join(' and ')} for 7 days, in plain text; "volo --messages-only ${harness}" keeps them here\n`)
 }
 
 // The folder's other live agents that no terminal holds and that nobody started for a week: their sessions ended and

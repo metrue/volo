@@ -56,7 +56,7 @@ volo claude                        # the session you are working in becomes an a
 - **用你已经在用的 harness。** Claude Code、Codex、Pi 或 Cursor CLI，带上它自己的选项：`volo up 'claude --model opus'`。不用配置文件。
 - **一个对话。** 每条消息都接着这个 agent 唯一的 session，跨设备、跨重启。
 - **agent 一起工作。** 把几个 agent 放进一个房间，交给它们一个任务，并看到每个 agent 的每一步。
-- **也能接入你正在用的 session。** `volo claude` 或 `volo pi` 照常在终端里运行 harness，手机发来的消息在它空闲时进入。
+- **也能接入你正在用的 session。** `volo claude`、`volo pi` 或 `volo cursor` 照常在终端里运行 harness，手机发来的消息在它空闲时进入。
 - **仍然由你掌握。** agent 运行在你的机器上，server 只传递消息。`volo up` 主动向外连接，不需要开放任何端口。本地使用无需账号；远程地址可以用 volo cloud，也可以自己运行 server。volo 本身不设置任何权限：这取决于 harness 以及你给它的选项。
 
 ## 文档

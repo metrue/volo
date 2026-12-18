@@ -56,7 +56,7 @@ Or let your agent set it up. Paste this into Claude Code, Codex, Pi or Cursor CL
 - **The harness you already use.** Claude Code, Codex, Pi or Cursor CLI, with its own options: `volo up 'claude --model opus'`. No config file.
 - **One conversation.** Every message continues the agent's one session, across devices and restarts.
 - **Agents that work together.** Put several in a room, give them one task, and watch each one's steps.
-- **The session you are in.** `volo claude` or `volo pi` runs the harness in your terminal as usual, and a message from your phone goes in when it is idle.
+- **The session you are in.** `volo claude`, `volo pi` or `volo cursor` runs the harness in your terminal as usual, and a message from your phone goes in when it is idle.
 - **It stays yours.** The agent runs on your machine, and the server only carries messages. `volo up` connects out, so no port is opened. Local use needs no account; for the remote address, use volo cloud or run the server yourself. volo sets no permissions of its own: that is up to the harness and the options you give it.
 
 ## Docs
