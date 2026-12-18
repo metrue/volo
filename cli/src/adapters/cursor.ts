@@ -19,6 +19,8 @@ export const cursor: Adapter = {
   takes: ['--api-key', '-H', '--header', '-e', '--endpoint', '--mode', '--model', '--sandbox', '--workspace', '--add-dir', '--plugin-dir',
     '--worktree-base'],
   newSession: () => ({ started: false }),
+  // --print is a headless turn. It ends at sessionEnd and never runs the stop hook, so it cannot
+  // place a message inside a chat that is already open. That path is cli/cursor-listen/.
   turn(session, text, options) {
     if (session.started && !session.sessionId) throw new Error('Cursor session id missing, so the session cannot be resumed')
     // Without --trust, a run in a folder Cursor has not seen stops at a question no one can answer.
