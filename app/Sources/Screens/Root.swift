@@ -15,6 +15,20 @@ public struct Root: View {
     }
 
     public var body: some View {
+        #if os(iOS)
+        if home.spaces.isEmpty {
+            Join(home: home)
+        } else {
+            conversations
+        }
+        #else
+        conversations
+            .onAppear { joining = home.spaces.isEmpty }
+            .onChange(of: home.spaces.isEmpty) { joining = home.spaces.isEmpty }
+        #endif
+    }
+
+    private var conversations: some View {
         NavigationSplitView {
             Sidebar(home: home, place: $place, joining: $joining, account: $account)
         } detail: {
@@ -26,8 +40,6 @@ public struct Root: View {
         }
         .sheet(isPresented: $joining) { Join(home: home) }
         .sheet(item: $account) { Account(home: home, space: $0) }
-        .onAppear { joining = home.spaces.isEmpty }
-        .onChange(of: home.spaces.isEmpty) { joining = home.spaces.isEmpty }
     }
 }
 
@@ -49,6 +61,12 @@ struct Sidebar: View {
                             }
                         } icon: {
                             Image(systemName: "person.3")
+                                #if os(iOS)
+                                .font(.headline)
+                                .foregroundStyle(.tint)
+                                .frame(width: 40, height: 40)
+                                .background(.tint.opacity(0.1), in: Circle())
+                                #endif
                         }
                         .tag(Place(server: space.id, conversation: .room(room.name)))
                         ForEach(space.agents(in: room.name)) { agent in
@@ -66,6 +84,9 @@ struct Sidebar: View {
                 }
             }
         }
+        #if os(iOS)
+        .listStyle(.plain)
+        #endif
         .navigationTitle("volo")
         .navigationSplitViewColumnWidth(min: 240, ideal: 300)
         .overlay {
@@ -87,9 +108,16 @@ struct Sidebar: View {
             case .live: EmptyView()
             }
             Spacer()
-            Button("Account", systemImage: "person.crop.circle") { account = space }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
+            Button { account = space } label: {
+                Label("Account", systemImage: "person.crop.circle")
+                    .labelStyle(.iconOnly)
+                    #if os(iOS)
+                    .font(.title2)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    #endif
+            }
+            .buttonStyle(.borderless)
         }
     }
 }
@@ -100,24 +128,49 @@ struct Row: View {
 
     var body: some View {
         let last = space.entries(in: .agent(agent.id)).last?.answers.first?.message
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: rowAlignment, spacing: 10) {
+            #if os(iOS)
+            Text(agent.name.prefix(1).uppercased())
+                .font(.headline)
+                .foregroundStyle(.secondary)
+                .frame(width: 40, height: 40)
+                .background(.quaternary, in: Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    Circle().fill(dot).frame(width: 10, height: 10)
+                        .padding(2).background(.background, in: Circle())
+                }
+                .accessibilityHidden(true)
+            #else
             Circle().fill(dot).frame(width: 8, height: 8)
+            #endif
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(space.agents.filter { $0.name == agent.name }.count > 1 ? agent.address : agent.name).font(.headline)
                     Spacer()
                     if let last { Text((last.finishedAt ?? last.createdAt).ago).font(.caption).foregroundStyle(.secondary) }
                 }
-                Text(under).font(.caption).foregroundStyle(.secondary)
+                #if os(macOS)
+                Text("\(agent.runs) · \(agent.machine)").font(.caption).foregroundStyle(.secondary)
+                #endif
                 Text(glance).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
         }
+        #if os(iOS)
+        .padding(.vertical, 6)
+        .accessibilityValue(space.activity(of: agent) == .running ? Text("Working") : Text(verbatim: ""))
+        #else
         .padding(.vertical, 2)
+        #endif
         .accessibilityElement(children: .combine)
     }
 
-    /// What it runs and where.
-    private var under: String { "\(agent.runs) · \(agent.machine)" }
+    private var rowAlignment: VerticalAlignment {
+        #if os(iOS)
+        .center
+        #else
+        .firstTextBaseline
+        #endif
+    }
 
     private var dot: Color {
         switch space.activity(of: agent) {

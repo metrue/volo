@@ -14,13 +14,15 @@ struct Account: View {
         NavigationStack {
             Form {
                 if let usage = space.usage {
+                    #if os(iOS)
+                    Section { profile(usage) }
+                    Section { allowance(usage) }
+                    #else
                     Section {
-                        LabeledContent("Account", value: usage.login)
-                        LabeledContent("Plan", value: usage.plan == .pro ? "Pro" : usage.plan == .free ? String(localized: "Free") : usage.plan.rawValue)
-                        meter("Messages today", "\(usage.messagesToday) / \(usage.limits.messagesPerDay)", usage.messagesToday, of: usage.limits.messagesPerDay)
-                        meter("Files today", "\(megabytes(usage.fileBytesToday)) / \(megabytes(usage.limits.fileBytesPerDay))", usage.fileBytesToday, of: usage.limits.fileBytesPerDay)
-                        LabeledContent("Resets at", value: usage.resetsAt.formatted(date: .omitted, time: .shortened))
+                        profile(usage)
+                        allowance(usage)
                     }
+                    #endif
                 } else {
                     Section { LabeledContent("Server", value: space.pass.server.absoluteString) }
                 }
@@ -51,7 +53,20 @@ struct Account: View {
                 Text("This cannot be undone. A Pro subscription is cancelled with it.")
             }
         }
+        #if os(macOS)
         .frame(minWidth: 360, minHeight: 360)
+        #endif
+    }
+
+    @ViewBuilder private func profile(_ usage: Usage) -> some View {
+        LabeledContent("Account", value: usage.login)
+        LabeledContent("Plan", value: usage.plan == .pro ? "Pro" : usage.plan == .free ? String(localized: "Free") : usage.plan.rawValue)
+    }
+
+    @ViewBuilder private func allowance(_ usage: Usage) -> some View {
+        meter("Messages today", "\(usage.messagesToday) / \(usage.limits.messagesPerDay)", usage.messagesToday, of: usage.limits.messagesPerDay)
+        meter("Files today", "\(megabytes(usage.fileBytesToday)) / \(megabytes(usage.limits.fileBytesPerDay))", usage.fileBytesToday, of: usage.limits.fileBytesPerDay)
+        LabeledContent("Resets at", value: usage.resetsAt.formatted(date: .omitted, time: .shortened))
     }
 
     private func meter(_ title: LocalizedStringKey, _ value: String, _ used: Int, of limit: Int) -> some View {
