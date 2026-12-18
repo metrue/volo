@@ -55,7 +55,7 @@ struct Talk: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 1) {
                     Text(title).font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
                 }
                 .lineLimit(1)
                 .accessibilityElement(children: .combine)
