@@ -1,9 +1,9 @@
 import { fork } from 'node:child_process'
 import { openSync, writeSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readAgent } from '../state/agents.js'
-import { ensureDir, home } from '../state/files.js'
+import { logFile, readAgent } from '../state/agents.js'
+import { ensureDir } from '../state/files.js'
 import type { Io } from './command.js'
 
 const CHILD = 'VOLO_DETACHED_WORKER'
@@ -12,11 +12,8 @@ const START_TIMEOUT = 120_000
 
 type Message = { type: 'stdout' | 'stderr'; text: string } | { type: 'ready'; id: string } | { type: 'exit'; code: number }
 
-const logsDir = () => join(home(), 'logs')
-export const logFile = (id: string) => join(logsDir(), `${id}.log`)
-
 export function openLog(id: string): number {
-  ensureDir(logsDir())
+  ensureDir(dirname(logFile(id)))
   return openSync(logFile(id), 'a', 0o600)
 }
 

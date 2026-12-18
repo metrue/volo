@@ -242,13 +242,18 @@ export function addHooks(cwd: string): boolean {
   return true
 }
 
+// Whether the project's hooks file has volo's entries.
+export function hooksIn(cwd: string): boolean {
+  try {
+    const hooks = readHooks(hooksFile(cwd))?.hooks
+    return Boolean(hooks && Object.keys(hooks).some((e) => listed(hooks, e).some(mine)))
+  } catch { return false }
+}
+
 // A file left with nothing goes, and its folder once empty.
 export function dropHooks(cwd: string) {
-  const file = hooksFile(cwd)
-  let f: HooksFile | undefined
-  try { f = readHooks(file) } catch { return }
-  const hooks = f?.hooks
-  if (!f || !hooks || !Object.keys(hooks).some((e) => listed(hooks, e).some(mine))) return
+  if (!hooksIn(cwd)) return
+  const file = hooksFile(cwd), f = readHooks(file)!, hooks = f.hooks!
   const kept = Object.entries(hooks).map(([e, list]) => [e, Array.isArray(list) ? list.filter((h) => !mine(h)) : list] as const)
     .filter(([, list]) => !Array.isArray(list) || list.length)
   if (kept.length || Object.keys(f).some((k) => k !== 'version' && k !== 'hooks')) return writeHooks(file, { ...f, hooks: Object.fromEntries(kept) })
