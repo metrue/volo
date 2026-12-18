@@ -68,9 +68,9 @@ struct Join: View {
                     Spacer(minLength: 32)
                     if let code {
                         Text(code.user).font(.title.monospaced().weight(.semibold)).textSelection(.enabled)
-                        Text("GitHub asks for this code, then lets this device see your agents on volo cloud.")
+                        Text("The code is copied: paste it at GitHub, then this device sees your agents on volo cloud.")
                             .font(.callout).foregroundStyle(.secondary)
-                        primary("Open GitHub") { openURL(code.page) }
+                        primary("Open GitHub") { openGitHub(code) }
                         Button("Cancel") { stop() }
                     } else {
                         if let fault { Text(fault).foregroundStyle(.red) }
@@ -102,10 +102,10 @@ struct Join: View {
         if let code {
             Section {
                 Text(code.user).font(.largeTitle.monospaced().weight(.semibold)).textSelection(.enabled).frame(maxWidth: .infinity)
-                Button("Open GitHub") { openURL(code.page) }
-                Label("Waiting for you to type the code at GitHub", systemImage: "hourglass").foregroundStyle(.secondary)
+                Button("Open GitHub") { openGitHub(code) }
+                Label("Waiting for you to paste the code at GitHub", systemImage: "hourglass").foregroundStyle(.secondary)
             } footer: {
-                Text("GitHub asks for this code, then lets this device see your agents on volo cloud.")
+                Text("The code is copied: paste it at GitHub, then this device sees your agents on volo cloud.")
             }
         } else {
             Section {
@@ -136,8 +136,19 @@ struct Join: View {
         let code = try await home.code()
         try Task.checkCancellation()
         self.code = code
-        openURL(code.page)
+        openGitHub(code)
         try await home.join(with: code)
+    }
+
+    /// GitHub asks for the code on its own page: copied, it is pasted there instead of typed.
+    private func openGitHub(_ code: Code) {
+        #if os(iOS)
+        UIPasteboard.general.string = code.user
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code.user, forType: .string)
+        #endif
+        openURL(code.page)
     }
 
     private func add() async throws {

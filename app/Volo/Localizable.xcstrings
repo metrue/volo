@@ -300,16 +300,6 @@
         }
       }
     },
-    "GitHub asks for this code, then lets this device see your agents on volo cloud." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHub 会要你输入这个验证码，之后这台设备就能看到你在 volo cloud 上的 agent。"
-          }
-        }
-      }
-    },
     "Message" : {
       "localizations" : {
         "zh-Hans" : {
@@ -676,6 +666,16 @@
         }
       }
     },
+    "The code is copied: paste it at GitHub, then this device sees your agents on volo cloud." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证码已复制：在 GitHub 粘贴它，之后这台设备就能看到你在 volo cloud 上的 agent。"
+          }
+        }
+      }
+    },
     "The file could not be opened" : {
       "localizations" : {
         "zh-Hans" : {
@@ -756,12 +756,12 @@
         }
       }
     },
-    "Waiting for you to type the code at GitHub" : {
+    "Waiting for you to paste the code at GitHub" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "等你在 GitHub 输入验证码"
+            "value" : "等你在 GitHub 粘贴验证码"
           }
         }
       }
