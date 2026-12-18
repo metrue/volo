@@ -54,9 +54,9 @@ agent 保留它的名字、地址和页面，下一条消息开始一个新的 s
 
 ## 接入你自己打开的 session
 
-要从聊天里联系一个 Claude Code 或 Pi session，就通过 volo 启动它：在项目文件夹里运行 `volo claude` 或 `volo pi`，带上你平时用的选项。
+要从聊天里联系一个 Claude Code、Pi 或 Cursor session，就通过 volo 启动它：在项目文件夹里运行 `volo claude`、`volo pi` 或 `volo cursor`，带上你平时用的选项。
 
-已经在终端里打开的 session 运行期间无法接入。先退出它（Claude Code 里是 `/exit`，Pi 里是 `/quit`），再在同一个文件夹里通过 volo 重新打开：
+已经在终端里打开的 session 运行期间无法接入。先退出它（Claude Code 里是 `/exit`，Pi 里是 `/quit`，Cursor 里按两次 Ctrl+C），再在同一个文件夹里通过 volo 重新打开：
 
 ```sh
 volo pi -c                    # or: volo claude -c
@@ -72,7 +72,7 @@ agent 叫 `app`，以文件夹命名；用 `--name` 可以给它起自己的名�
 
 本节其余部分是细节。
 
-`volo up` 为每条消息运行一次 harness，终端前没有人；`volo claude` 和 `volo pi` 接入你自己操作的 session。Claude Code：
+`volo up` 为每条消息运行一次 harness，终端前没有人；`volo claude`、`volo pi` 和 `volo cursor` 接入你自己操作的 session。Claude Code：
 
 ```sh
 volo claude --model opus                 # the agent is named after the folder: app
@@ -120,6 +120,26 @@ Pi 照常运行，就像没有 volo 一样，这个 session 也像 Claude Code �
 volo 给 `pi` 加上带 volo 扩展的 `-e`，它告诉 volo 这个 session 在做什么，并把消息交给 Pi；还加上 `--volo-socket`，是一个只有你能打开的 socket 的路径，扩展通过它找到 volo。Pi 的环境里没有 volo 的任何东西，所以 Pi 运行的工具看不到它。在我们的测试中，Pi 0.83.0 在启动后 4 到 6 秒加载了这个扩展，agent 也在那时上线。
 
 带 `-p`、`--print`、`--mode`、`--export`、`--list-models`、`--help`、`--version` 或 `pi install` 这样的 Pi 命令时，或者它的输入或输出不是终端时，volo 按你输入的原样运行 `pi`，什么也不接入。在同一个文件夹里再次启动 `volo pi`，会沿用这个文件夹的 Pi agent。
+
+Cursor：
+
+```sh
+volo cursor                              # the agent app, in Cursor's chat in your terminal
+volo --name api cursor --mode plan
+```
+
+Cursor 照常运行，就像没有 volo 一样，这个 session 也像 Claude Code 的一样成为 agent，只有一点不同：Cursor 只接受来自外部的提示作为刚结束的那一轮的 follow-up。所以 volo 的 hook 停在每一轮的末尾，有消息来时把它交给 Cursor：
+
+- **终端里跑过一轮之后，agent 才接收消息。** Cursor 启动后先输入第一个提示：在那之前发来的消息会等待，聊天页会说明原因。
+- **终端里的那一轮结束后，消息进入**，它的步骤显示在聊天页里，它的回答是 Cursor 在最后一次工具调用之后说的话。你在一轮进行中排队的提示先于它运行。
+- **你输入的轮次会被复制到聊天页**，标记为“在终端里输入”。一条分隔线标出新的 Cursor 对话从哪里开始（启动、`/new`）：下一条消息进入那个对话。
+- **Esc 会停止一条消息的那一轮**，聊天页显示“stopped in the terminal”。按下 Esc 之后，Cursor 在终端里跑过一轮之前不运行任何 follow-up，所以下一条消息要等你输入一轮。
+- **权限提示留在终端里**：在那里回答。
+- **你退出时**（按两次 Ctrl+C），`volo cursor` 以 Cursor 的退出码结束，聊天页显示 session 已关闭。
+
+volo 给 `cursor-agent` 加上带 volo 插件的 `--plugin-dir`：插件的 hook 告诉 volo 这个 session 在做什么，一轮末尾的那个 hook 把消息交给 Cursor。在我们的测试中（Cursor CLI 2026.12.15），只有项目的 `.cursor/hooks.json` 里也有 hook 的事件，Cursor 才运行插件的 hook。所以 volo 在那里你的条目旁边加上什么也不做的条目（`"command": "true"`，标记为 `"volo": true`），启动时说明这一点，session 结束时把它们移除，文件是 volo 创建的就连文件一起移除。
+
+带 `-p`、`--print`、`--output-format`、`--list-models`、`--help`、`--version` 或 `cursor-agent status` 这样的 Cursor 命令时，或者它的输入或输出不是终端时，volo 按你输入的原样运行 `cursor-agent`，什么也不接入。`--name` 只属于 volo：Cursor 不给它的对话命名。
 
 ## 哪些 harness 选项可用
 
