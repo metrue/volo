@@ -54,12 +54,17 @@ export const startedAt = (id: string) => statSync(agentFile(id)).mtimeMs
 export function lockAgent(id: string): (() => void) | undefined {
   ensureDir(home())
   ensureDir(agentsDir())
-  return takeLock(agentFile(id).replace(/\.json$/, '.lock'))
+  return takeLock(lockFile(id))
 }
 
+const lockFile = (id: string) => agentFile(id).replace(/\.json$/, '.lock')
+export const scratchDir = (id: string) => join(home(), 'scratch', id)
+export const logFile = (id: string) => join(home(), 'logs', `${id}.log`)
+
+// Everything of the agent's on this machine.
 export function removeAgent(id: string): void {
-  rmSync(agentFile(id), { force: true })
-  rmSync(outboxFile(id), { force: true })
+  for (const file of [agentFile(id), outboxFile(id), lockFile(id), logFile(id)]) rmSync(file, { force: true })
+  rmSync(scratchDir(id), { recursive: true, force: true })
 }
 
 // Copies of finished turns that another server could not take yet.

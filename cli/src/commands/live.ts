@@ -17,14 +17,14 @@ import { live as session, type Texts } from '../live/session.js'
 import { harnessEnv } from '../process.js'
 import type { Harness } from '../protocol/types.js'
 import { registerWorker } from '../servers/local.js'
-import { lockAgent, readAgent, removeAgent, startedAt, writeAgent, type AgentState } from '../state/agents.js'
-import { ensureDir, home } from '../state/files.js'
+import { lockAgent, logFile, readAgent, removeAgent, scratchDir, startedAt, writeAgent, type AgentState } from '../state/agents.js'
+import { ensureDir } from '../state/files.js'
 import { serverName } from '../state/login.js'
 import { serve } from '../worker/worker.js'
 import { VERSION } from '../version.js'
 import { resolveAbout } from './about.js'
 import { chatLink, onEvery, parseOptions, Refusal, type Io } from './command.js'
-import { logFile, openLog } from './detach.js'
+import { openLog } from './detach.js'
 import { enrol, links, serving, unserved } from './links.js'
 import { addressOf, agentsIn, asName, liveNameFor } from './names.js'
 
@@ -149,9 +149,9 @@ function hooks(bridge: Bridge): Record<string, unknown[]> {
 
 // claude with volo's hooks after your own, in settings of its own, and volo's channel.
 function launchClaude(bridge: Bridge, { id }: Place, seen: Seen): Launch {
-  const scratchDir = join(home(), 'scratch', id)
-  ensureDir(scratchDir)
-  const settings = join(scratchDir, 'settings.json'), mcp = join(scratchDir, 'mcp.json')
+  const scratch = scratchDir(id)
+  ensureDir(scratch)
+  const settings = join(scratch, 'settings.json'), mcp = join(scratch, 'mcp.json')
   writeFileSync(settings, JSON.stringify(withHooks(readSettings(seen.merged), hooks(bridge))), { mode: 0o600 })
   writeFileSync(mcp, config(script('channel'), bridge.socket, String(process.pid)), { mode: 0o600 })
   return { args: [`--settings=${settings}`, `--mcp-config=${mcp}`, '--dangerously-load-development-channels=server:volo', ...seen.rest],
@@ -161,7 +161,7 @@ function launchClaude(bridge: Bridge, { id }: Place, seen: Seen): Launch {
 // cursor-agent with volo's hooks in a plugin of its own, beside your plugins, and the do-nothing entries Cursor needs in
 // the project's hooks file, which stay while another volo cursor runs in the folder.
 function launchCursor(bridge: Bridge, { id, cwd, machine }: Place, seen: Seen): Launch {
-  const dir = join(home(), 'scratch', id, 'cursor')
+  const dir = join(scratchDir(id), 'cursor')
   plugin(dir, [process.execPath, script('followup'), bridge.socket].map(quote).join(' '))
   const added = addHooks(cwd)
   const undo = () => {

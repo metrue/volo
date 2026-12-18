@@ -27,7 +27,7 @@
 curl -fsSL https://volo.science/install.sh | sh
 ```
 
-该命令会先根据已发布的校验和检查下载内容，再将 `volo` 安装到 `~/.local/bin`。需要 Node 22 或更高版本，系统为 macOS 或 Linux（x64 或 arm64，glibc）。之后可用 `volo update` 安装最新版本。若改用 npm：`npm install -g @metrue/volo`；这种安装同样可用 `volo update`。
+该命令会先根据已发布的校验和检查下载内容，再将 `volo` 安装到 `~/.local/bin`。需要 Node 22 或更高版本，系统为 macOS 或 Linux（x64 或 arm64，glibc）。之后可用 `volo update` 安装最新版本。若改用 npm：`npm install -g @metrue/volo`；这种安装同样可用 `volo update`。`volo uninstall` 会再把它移除，连同 volo 在本机和它的 server 上保存的一切。
 
 **或者交给你的 agent。** 把下面这句话粘贴到 Claude Code、Codex、Pi 或 Cursor CLI 里，它会安装 volo、启动一个 agent 并确认它能应答，遇到需要你决定的事会先问你：
 

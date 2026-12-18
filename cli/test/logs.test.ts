@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { main } from '../src/cli.js'
 import type { Io } from '../src/commands/command.js'
-import { logFile } from '../src/commands/detach.js'
+import { logFile } from '../src/state/agents.js'
 import { follow } from '../src/commands/logs.js'
 import { writeAgent } from '../src/state/agents.js'
 

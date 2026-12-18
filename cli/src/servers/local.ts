@@ -71,6 +71,15 @@ export function workerRecords(): WorkerRecord[] {
 
 export const forgetWorker = (pid: number) => rmSync(join(workersDir(), String(pid)), { force: true })
 
+// The local server records its pid while it runs, for uninstall to stop it.
+const serverPidFile = () => join(serverDir(), 'pid')
+
+export async function stopLocalServer(wait?: (ms: number) => Promise<unknown>): Promise<boolean> {
+  let pid: number
+  try { pid = Number(readFileSync(serverPidFile(), 'utf8')) } catch { return true }
+  return !pid || !(await stopWorkers([{ pid }], wait)).length
+}
+
 // Runs the bundled server on this machine with Miniflare's local runtime (workerd), so no Cloudflare account is involved.
 // Its state stays where "wrangler dev --persist-to" kept it, so an earlier local server's agents and messages carry over.
 // Miniflare stops workerd and exits on SIGINT, SIGTERM and SIGHUP; a background server also stops once idle.
@@ -86,9 +95,14 @@ export async function runLocalServer(o: { bundle: string; port: number; backgrou
   try {
     await runServer({ bundle: o.bundle, host: '127.0.0.1', port: o.port, state: join(serverDir(), 'state', 'v3'),
       bindings: { OWNER_TOKEN: localOwnerToken(), LOCAL: '1' }, signal: o.signal ? AbortSignal.any([o.signal, idle.signal]) : idle.signal,
-      onReady: () => { saveServerPort(o.port); o.onReady(`http://localhost:${o.port}`) } })
+      onReady: () => {
+        saveServerPort(o.port)
+        writeFileSync(serverPidFile(), String(process.pid), { mode: 0o600 })
+        o.onReady(`http://localhost:${o.port}`)
+      } })
   } finally {
     clearInterval(watch)
+    rmSync(serverPidFile(), { force: true })
   }
 }
 
@@ -101,7 +115,8 @@ export async function runServer(o: { bundle: string; host: string; port: number;
 
   // Loaded here, not at the top: every other command would pay about a second to load it.
   const { convertV4MiniflareOptions, Log, LogLevel, Miniflare } = await import('miniflare')
-  const mf = new Miniflare(convertV4MiniflareOptions({ host: o.host, port: o.port, upstream: o.url, log: new Log(LogLevel.WARN),
+  // cf: false, or Miniflare would fetch Cloudflare's request.cf and cache it in the folder the server started in.
+  const mf = new Miniflare(convertV4MiniflareOptions({ host: o.host, port: o.port, upstream: o.url, log: new Log(LogLevel.WARN), cf: false,
     resourcePersistencePath: o.state, workers: [{ ...JSON.parse(readFileSync(worker, 'utf8')),
       rootPath: o.bundle, modules: true, scriptPath: 'index.js', bindings: o.bindings }] }))
   const stopped = new Promise<void>((resolve) => o.signal?.addEventListener('abort', () => resolve(), { once: true }))
