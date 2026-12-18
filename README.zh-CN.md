@@ -6,6 +6,8 @@
 
 <p align="center"><a href="docs/zh-CN/README.md">文档</a> · <a href="https://volo.science/zh/">volo.science</a> · <a href="README.md">English</a></p>
 
+<p align="center"><a href="https://volo.science/zh/#watch"><img src="docs/zh-CN/demo.gif" width="800" alt="在三台 Linux 机器上运行 volo up，再从手机和 curl 找到同样的 agent"></a></p>
+
 volo 让你自己机器上的 coding agent 随时随地都能访问。像平常一样运行 Claude Code、Codex、Pi 或 Cursor CLI，一条命令就给它一个地址，比如 `app@laptop`。它继续运行在你的项目文件夹里，沿用你的登录和你的设置；你可以在浏览器、手机、另一个终端或任何脚本里给它发消息。
 
 ## 快速开始

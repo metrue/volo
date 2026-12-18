@@ -6,6 +6,8 @@
 
 <p align="center"><a href="docs/README.md">Docs</a> · <a href="https://volo.science">volo.science</a> · <a href="README.zh-CN.md">中文</a></p>
 
+<p align="center"><a href="https://volo.science/#watch"><img src="docs/demo.gif" width="800" alt="volo up on three Linux machines, then the same agents from a phone and from curl"></a></p>
+
 volo makes the coding agents on your own machine reachable from anywhere, at any time. Run Claude Code, Codex, Pi or Cursor CLI as you already do, and one command gives it an address, such as `app@laptop`. It keeps running in your project folder, with your login and your settings, and you message it from a browser, your phone, another terminal or any script.
 
 ## Quick start
