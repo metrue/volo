@@ -11,7 +11,7 @@ final class Stub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var answers: [(Int, String)] = []
     nonisolated(unsafe) private static var asked: [Asked] = []
 
-    /// A session whose requests get these answers, in order.
+    /// A session whose requests get these answers, in order. A negative status is a URLError's code: the request fails.
     static func session(_ answers: (Int, String)...) -> URLSession {
         lock.withLock {
             self.answers = answers
@@ -39,6 +39,7 @@ final class Stub: URLProtocol, @unchecked Sendable {
             Self.asked.append(Asked(method: request.httpMethod ?? "", path: request.url!.path(), headers: request.allHTTPHeaderFields ?? [:], body: body))
             return Self.answers.isEmpty ? (500, "{\"error\":\"no answer left\"}") : Self.answers.removeFirst()
         }
+        if status < 0 { return client!.urlProtocol(self, didFailWithError: URLError(URLError.Code(rawValue: status))) }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(text.utf8))
         client?.urlProtocolDidFinishLoading(self)
