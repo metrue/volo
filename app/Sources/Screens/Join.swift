@@ -92,7 +92,7 @@ struct Join: View {
 
     private func primary(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.headline).frame(maxWidth: .infinity)
+            Text(title).font(.headline).onAccent().frame(maxWidth: .infinity)
         }
         .prominent()
         .buttonBorderShape(.capsule)

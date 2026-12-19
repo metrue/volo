@@ -14,14 +14,18 @@ extension View {
         }
     }
 
-    /// The label takes the background's colour: in dark mode the ink accent is near-white, under the style's white.
     @ViewBuilder func prominent() -> some View {
-        let label = foregroundStyle(.background)
         if #available(iOS 26, macOS 26, *) {
-            label.buttonStyle(.glassProminent)
+            buttonStyle(.glassProminent)
         } else {
-            label.buttonStyle(.borderedProminent)
+            buttonStyle(.borderedProminent)
         }
+    }
+
+    /// A label on the ink accent, which is near-white in dark mode. Set on the label itself: a prominent style keeps
+    /// the button's own label white.
+    func onAccent() -> some View {
+        foregroundStyle(.background)
     }
 
     /// Content under the top bar fades out rather than stopping at a line.
