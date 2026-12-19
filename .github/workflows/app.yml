@@ -17,6 +17,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The app's glass needs the iOS 26 SDK, which the runner's default Xcode may not have.
+      - name: Select the newest released Xcode
+        working-directory: /Applications
+        run: |
+          newest=$(ls -d Xcode_*.app | grep -E '^Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -1)
+          sudo xcode-select -s "/Applications/$newest/Contents/Developer"
+          xcodebuild -version
       - run: npm ci
       - run: npm run build -w cli
       # The app's tests, with the ones that talk to this build's server.

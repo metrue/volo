@@ -47,19 +47,16 @@ struct Talk: View {
                 ContentUnavailableView("No messages yet", systemImage: "text.bubble")
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { Composer(space: space, conversation: conversation) }
+        .bottomBar { Composer(space: space, conversation: conversation) }
         .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 1) {
-                    Text(title).font(.headline)
-                    if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
-                }
-                .lineLimit(1)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
+            // Beside the back button, as plain text rather than in a glass capsule of its own.
+            if #available(iOS 26, *) {
+                ToolbarItem(placement: .topBarLeading) { heading }.sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) { heading }
             }
         }
         #else
@@ -71,6 +68,18 @@ struct Talk: View {
     }
 
     private static let end = "end"
+
+    #if os(iOS)
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.headline)
+            if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+    #endif
 
     private struct Shown: Equatable {
         let entries: [Entry]
@@ -201,12 +210,12 @@ private struct Outgoing: View {
             #if os(iOS)
             .padding(.horizontal, 15)
             .padding(.vertical, 10)
-            .background(.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
+            .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 20))
             .padding(.leading, 36)
             #else
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+            .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 14))
             #endif
     }
 }

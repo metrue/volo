@@ -63,7 +63,7 @@ struct Join: View {
                 VStack(spacing: 16) {
                     Spacer(minLength: 16)
                     Image("Bird").resizable().frame(width: 80, height: 80).accessibilityHidden(true)
-                    Text("volo").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text("volo").font(.largeTitle).fontDesign(.serif).accessibilityAddTraits(.isHeader)
                     Text("Chat with your coding agents.").foregroundStyle(.secondary)
                     Spacer(minLength: 32)
                     if let code {
@@ -94,7 +94,7 @@ struct Join: View {
         Button(action: action) {
             Text(title).font(.headline).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .prominent()
         .buttonBorderShape(.capsule)
     }
     #else
