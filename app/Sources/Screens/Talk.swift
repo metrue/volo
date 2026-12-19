@@ -146,7 +146,7 @@ struct Asking: View {
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
             }
             HStack {
-                Button("Allow") { decide(true) }.prominent()
+                Button { decide(true) } label: { Text("Allow").onAccent() }.prominent()
                 Button("Deny") { decide(false) }.buttonStyle(.bordered)
             }
             .disabled(sending)
