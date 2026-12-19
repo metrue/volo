@@ -54,21 +54,7 @@ struct Sidebar: View {
             ForEach(home.spaces) { space in
                 Section {
                     ForEach(space.rooms) { room in
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(room.name).font(.headline)
-                                Text(room.standing).font(.caption).foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "person.3")
-                                #if os(iOS)
-                                .font(.headline)
-                                .foregroundStyle(.tint)
-                                .frame(width: 40, height: 40)
-                                .background(.tint.opacity(0.1), in: Circle())
-                                #endif
-                        }
-                        .tag(Place(server: space.id, conversation: .room(room.name)))
+                        label(room).tag(Place(server: space.id, conversation: .room(room.name)))
                         ForEach(space.agents(in: room.name)) { agent in
                             Row(space: space, agent: agent).padding(.leading, 20).tag(Place(server: space.id, conversation: .agent(agent.id)))
                         }
@@ -82,6 +68,10 @@ struct Sidebar: View {
                 } header: {
                     header(space)
                 }
+                #if os(iOS)
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+                #endif
             }
         }
         #if os(iOS)
@@ -95,8 +85,39 @@ struct Sidebar: View {
             }
         }
         .toolbar {
+            #if os(iOS)
+            accounts
+            #endif
             Button("Add a server", systemImage: "plus") { joining = true }
         }
+    }
+
+    #if os(iOS)
+    /// One glass capsule at the top holds the accounts with Add a server, in place of a button on each server.
+    @ViewBuilder private var accounts: some View {
+        if let only = home.spaces.first, home.spaces.count == 1 {
+            Button("Account", systemImage: "person.crop.circle") { account = only }
+        } else {
+            Menu("Account", systemImage: "person.crop.circle") {
+                ForEach(home.spaces) { space in Button(space.title) { account = space } }
+            }
+        }
+    }
+    #endif
+
+    @ViewBuilder private func label(_ room: Room) -> some View {
+        #if os(iOS)
+        Item(name: room.name, detail: room.standing) { Image(systemName: "person.3").foregroundStyle(.secondary) }
+        #else
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(room.name).font(.headline)
+                Text(room.standing).font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: "person.3")
+        }
+        #endif
     }
 
     private func header(_ space: Space) -> some View {
@@ -107,71 +128,85 @@ struct Sidebar: View {
             case .closed: Text("Signed out").foregroundStyle(.red)
             case .live: EmptyView()
             }
+            #if os(macOS)
             Spacer()
             Button { account = space } label: {
-                Label("Account", systemImage: "person.crop.circle")
-                    .labelStyle(.iconOnly)
-                    #if os(iOS)
-                    .font(.title2)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    #endif
+                Label("Account", systemImage: "person.crop.circle").labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
+            #endif
         }
+        #if os(iOS)
+        .font(.body)
+        .foregroundStyle(.secondary)
+        .textCase(nil)
+        #endif
     }
 }
+
+#if os(iOS)
+struct Item<Mark: View>: View {
+    let name: String
+    let detail: String
+    @ViewBuilder let mark: Mark
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.title3)
+                Text(detail).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 8)
+            mark.frame(width: 24)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+#endif
 
 struct Row: View {
     let space: Space
     let agent: Agent
 
     var body: some View {
+        let glance = space.glance(at: agent)
+        #if os(iOS)
+        Item(name: name, detail: Self.summary(glance)) { Self.mark(glance) }
+        #else
         let last = space.entries(in: .agent(agent.id)).last?.answers.first?.message
-        HStack(alignment: rowAlignment, spacing: 10) {
-            #if os(iOS)
-            Text(agent.name.prefix(1).uppercased())
-                .font(.headline)
-                .foregroundStyle(.secondary)
-                .frame(width: 40, height: 40)
-                .background(.quaternary, in: Circle())
-                .overlay(alignment: .bottomTrailing) {
-                    Circle().fill(dot).frame(width: 10, height: 10)
-                        .padding(2).background(.background, in: Circle())
-                }
-                .accessibilityHidden(true)
-            #else
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle().fill(dot).frame(width: 8, height: 8)
-            #endif
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(space.agents.filter { $0.name == agent.name }.count > 1 ? agent.address : agent.name).font(.headline)
+                    Text(name).font(.headline)
                     Spacer()
                     if let last { Text((last.finishedAt ?? last.createdAt).ago).font(.caption).foregroundStyle(.secondary) }
                 }
-                #if os(macOS)
                 Text("\(agent.runs) · \(agent.machine)").font(.caption).foregroundStyle(.secondary)
-                #endif
-                Text(glance).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text(Self.summary(glance)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
         }
-        #if os(iOS)
-        .padding(.vertical, 6)
-        .accessibilityValue(space.activity(of: agent) == .running ? Text("Working") : Text(verbatim: ""))
-        #else
         .padding(.vertical, 2)
-        #endif
         .accessibilityElement(children: .combine)
-    }
-
-    private var rowAlignment: VerticalAlignment {
-        #if os(iOS)
-        .center
-        #else
-        .firstTextBaseline
         #endif
     }
 
+    private var name: String {
+        space.agents.contains { $0.name == agent.name && $0.id != agent.id } ? agent.address : agent.name
+    }
+
+    #if os(iOS)
+    @ViewBuilder private static func mark(_ glance: Glance) -> some View {
+        switch glance {
+        case .asking: Circle().fill(Color.cinnabar).frame(width: 9, height: 9)
+        case .working: ProgressView().controlSize(.small).accessibilityLabel("Working")
+        case .offline, .session: Image(systemName: "circle.dashed").foregroundStyle(.tertiary)
+        case .nothing, .failed, .queued, .turn, .said: Image(systemName: "circle").foregroundStyle(.secondary)
+        }
+    }
+    #else
     private var dot: Color {
         switch space.activity(of: agent) {
         case .running: .accentColor
@@ -179,13 +214,14 @@ struct Row: View {
         case .offline: .gray.opacity(0.5)
         }
     }
+    #endif
 
     private static func waiting(_ why: String, _ count: Int) -> String {
         count > 0 ? String(localized: "\(why), \(count) waiting") : why
     }
 
-    private var glance: String {
-        switch space.glance(at: agent) {
+    private static func summary(_ glance: Glance) -> String {
+        switch glance {
         case .asking(let tool): String(localized: "Asks to use \(tool)")
         case .working(let step): step.map(Message.step) ?? String(localized: "Working")
         case .offline(let waiting): Self.waiting(String(localized: "Offline"), waiting)

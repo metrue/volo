@@ -19,12 +19,14 @@ struct Composer: View {
             HStack(alignment: .bottom, spacing: 10) {
                 if !inRoom {
                     Button { picking = true } label: {
+                        #if os(iOS)
+                        Label("Attach a file", systemImage: "plus")
+                            .font(.title3)
+                            .foregroundStyle(.primary)
+                            .disc(.fill.tertiary)
+                        #else
                         Label("Attach a file", systemImage: "paperclip")
-                            #if os(iOS)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                            #endif
+                        #endif
                     }
                 }
                 TextField("Message", text: $draft.text, axis: .vertical)
@@ -33,26 +35,26 @@ struct Composer: View {
                     #if os(macOS)
                     .onSubmit(send)
                     #else
-                    .padding(.leading, inRoom ? 16 : 0)
-                    .padding(.vertical, 11)
+                    .padding(.leading, inRoom ? 12 : 0)
+                    .padding(.vertical, 9)
                     #endif
                 Button(action: send) {
-                    Label("Send", systemImage: "arrow.up.circle.fill")
-                        #if os(iOS)
-                        .font(.title)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                        #else
-                        .font(.title2)
-                        #endif
+                    #if os(iOS)
+                    Label("Send", systemImage: "arrow.up")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(ready ? AnyShapeStyle(.background) : AnyShapeStyle(.secondary))
+                        .disc(ready ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary))
+                    #else
+                    Label("Send", systemImage: "arrow.up.circle.fill").font(.title2)
+                    #endif
                 }
-                .disabled(draft.isEmpty || sending || !space.canSend)
+                .disabled(!ready)
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             #if os(iOS)
-            .padding(2)
-            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24))
+            .padding(6)
+            .glass(in: RoundedRectangle(cornerRadius: 26))
             #endif
             if let usage = space.usage, usage.messagesLeft <= 20 {
                 Text(usage.messagesLeft == 0 ? "No messages left today. More at \(usage.resetsAt.formatted(date: .omitted, time: .shortened))." : "\(usage.messagesLeft) messages left today")
@@ -60,13 +62,17 @@ struct Composer: View {
             }
         }
         .padding(.horizontal)
-        .padding(.vertical, 10)
         #if os(iOS)
-        .background(.background)
+        .padding(.vertical, 8)
         #else
+        .padding(.vertical, 10)
         .background(.bar)
         #endif
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: attach)
+    }
+
+    private var ready: Bool {
+        !draft.isEmpty && !sending && space.canSend
     }
 
     /// A room takes text only.
@@ -102,7 +108,7 @@ struct Composer: View {
     }
 
     private func send() {
-        guard !draft.isEmpty, !sending, space.canSend else { return }
+        guard ready else { return }
         sending = true
         Task {
             do {
@@ -116,3 +122,11 @@ struct Composer: View {
         }
     }
 }
+
+#if os(iOS)
+private extension View {
+    func disc(_ fill: some ShapeStyle) -> some View {
+        frame(width: 40, height: 40).background(fill, in: Circle())
+    }
+}
+#endif
