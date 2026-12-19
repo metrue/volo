@@ -23,6 +23,15 @@ extension View {
         }
     }
 
+    /// Content scrolling under the top bar fades out. A bar with plain text in it would otherwise get a hard line.
+    @ViewBuilder func softTop() -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
+    }
+
     /// A bar the content scrolls under, its edge softened where the system does that.
     @ViewBuilder func bottomBar(@ViewBuilder _ bar: () -> some View) -> some View {
         if #available(iOS 26, macOS 26, *) {

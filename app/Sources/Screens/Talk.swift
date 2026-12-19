@@ -27,6 +27,7 @@ struct Talk: View {
             }
             #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
+            .softTop()
             #endif
             .defaultScrollAnchor(.bottom)
             // Stays with what arrives while the reader is at the end, and leaves them alone further up. The scroll
@@ -51,6 +52,7 @@ struct Talk: View {
         .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
         .toolbar {
             // Beside the back button, as plain text rather than in a glass capsule of its own.
             if #available(iOS 26, *) {
