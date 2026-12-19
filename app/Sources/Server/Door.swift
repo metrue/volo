@@ -27,13 +27,21 @@ public struct Door: Gate {
         var interval = code.interval
         while code.expires > .now {
             try await Task.sleep(for: interval)
-            let answer: Answer = try await client.answer(to: client.request("POST", "auth/device/poll", json: Poll(deviceCode: code.device)))
+            let answer: Answer
+            do {
+                answer = try await client.answer(to: client.request("POST", "auth/device/poll", json: Poll(deviceCode: code.device)))
+            } catch let lost as URLError where Self.dropped.contains(lost.code) {
+                // iOS drops what an app has in flight while it is in the background, as it is while you are at GitHub.
+                continue
+            }
             if let token = answer.token { return Pass(server: server, token: token, login: answer.login) }
             // GitHub asks for slower polling when it is polled too fast.
             interval = answer.interval.map { .seconds($0) } ?? interval
         }
         throw Refusal(error: "The code expired", status: 400)
     }
+
+    private static let dropped: Set<URLError.Code> = [.cancelled, .networkConnectionLost, .notConnectedToInternet, .timedOut]
 
     public func pass(at server: URL, token: String) async throws -> Pass {
         guard server.scheme == "https" || server.scheme == "http" else { throw Refusal(error: "A server's address starts with https://", status: 0) }

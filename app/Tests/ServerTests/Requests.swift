@@ -49,6 +49,20 @@ private let message = #"{"id":"m1","text":"hi","status":"queued","createdAt":1}"
         #expect(Stub.requests.last?.text == #"{"deviceCode":"dev"}"#)
     }
 
+    @Test func aPollIOSDroppedInTheBackgroundIsAskedAgain() async throws {
+        let dropped = URLError.Code.cancelled.rawValue, lost = URLError.Code.networkConnectionLost.rawValue
+        let door = Door(session: Stub.session((dropped, ""), (lost, ""), (200, #"{"token":"acct.secret","login":"octocat"}"#)))
+        let code = Code(user: "A", page: server, device: "dev", interval: .zero, expires: .distantFuture)
+        #expect(try await door.pass(for: code, at: server) == Pass(server: server, token: "acct.secret", login: "octocat"))
+        #expect(Stub.requests.count == 3)
+    }
+
+    @Test func aBrokenConnectionStillEndsTheSignIn() async throws {
+        let door = Door(session: Stub.session((URLError.Code.secureConnectionFailed.rawValue, "")))
+        let code = Code(user: "A", page: server, device: "dev", interval: .zero, expires: .distantFuture)
+        await #expect { try await door.pass(for: code, at: server) } throws: { ($0 as? URLError)?.code == .secureConnectionFailed }
+    }
+
     @Test func aDeniedSignInSaysWhy() async throws {
         let door = Door(session: Stub.session((400, #"{"error":"sign-in was denied on GitHub"}"#)))
         let code = Code(user: "A", page: server, device: "dev", interval: .zero, expires: .distantFuture)
