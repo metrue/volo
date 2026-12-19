@@ -6,7 +6,6 @@ extension Color {
 }
 
 extension View {
-    /// Liquid Glass where the system has it, a material before that.
     @ViewBuilder func glass(in shape: some Shape) -> some View {
         if #available(iOS 26, macOS 26, *) {
             glassEffect(.regular, in: shape)
@@ -15,15 +14,17 @@ extension View {
         }
     }
 
+    /// The label takes the background's colour: in dark mode the ink accent is near-white, under the style's white.
     @ViewBuilder func prominent() -> some View {
+        let label = foregroundStyle(.background)
         if #available(iOS 26, macOS 26, *) {
-            buttonStyle(.glassProminent)
+            label.buttonStyle(.glassProminent)
         } else {
-            buttonStyle(.borderedProminent)
+            label.buttonStyle(.borderedProminent)
         }
     }
 
-    /// Content scrolling under the top bar fades out. A bar with plain text in it would otherwise get a hard line.
+    /// Content under the top bar fades out rather than stopping at a line.
     @ViewBuilder func softTop() -> some View {
         if #available(iOS 26, macOS 26, *) {
             scrollEdgeEffectStyle(.soft, for: .top)
@@ -32,12 +33,22 @@ extension View {
         }
     }
 
-    /// A bar the content scrolls under, its edge softened where the system does that.
     @ViewBuilder func bottomBar(@ViewBuilder _ bar: () -> some View) -> some View {
         if #available(iOS 26, macOS 26, *) {
             safeAreaBar(edge: .bottom, spacing: 0, content: bar)
         } else {
             safeAreaInset(edge: .bottom, spacing: 0, content: bar)
+        }
+    }
+}
+
+extension ToolbarContent {
+    /// Plain in the bar, without a glass capsule of its own.
+    @ToolbarContentBuilder func bare() -> some ToolbarContent {
+        if #available(iOS 26, macOS 26, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
         }
     }
 }

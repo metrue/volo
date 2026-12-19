@@ -54,20 +54,7 @@ struct Sidebar: View {
             ForEach(home.spaces) { space in
                 Section {
                     ForEach(space.rooms) { room in
-                        #if os(iOS)
-                        Item(name: room.name, detail: room.standing) { Image(systemName: "person.3").foregroundStyle(.secondary) }
-                            .tag(Place(server: space.id, conversation: .room(room.name)))
-                        #else
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(room.name).font(.headline)
-                                Text(room.standing).font(.caption).foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "person.3")
-                        }
-                        .tag(Place(server: space.id, conversation: .room(room.name)))
-                        #endif
+                        label(room).tag(Place(server: space.id, conversation: .room(room.name)))
                         ForEach(space.agents(in: room.name)) { agent in
                             Row(space: space, agent: agent).padding(.leading, 20).tag(Place(server: space.id, conversation: .agent(agent.id)))
                         }
@@ -118,6 +105,21 @@ struct Sidebar: View {
     }
     #endif
 
+    @ViewBuilder private func label(_ room: Room) -> some View {
+        #if os(iOS)
+        Item(name: room.name, detail: room.standing) { Image(systemName: "person.3").foregroundStyle(.secondary) }
+        #else
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(room.name).font(.headline)
+                Text(room.standing).font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: "person.3")
+        }
+        #endif
+    }
+
     private func header(_ space: Space) -> some View {
         HStack {
             Text(space.title)
@@ -142,7 +144,7 @@ struct Sidebar: View {
     }
 }
 
-/// A row on the iPhone: a name, one line under it, and how it stands at the end.
+#if os(iOS)
 struct Item<Mark: View>: View {
     let name: String
     let detail: String
@@ -162,15 +164,16 @@ struct Item<Mark: View>: View {
         .accessibilityElement(children: .combine)
     }
 }
+#endif
 
 struct Row: View {
     let space: Space
     let agent: Agent
 
     var body: some View {
+        let glance = space.glance(at: agent)
         #if os(iOS)
-        Item(name: name, detail: glance) { mark }
-            .accessibilityValue(space.activity(of: agent) == .running ? Text("Working") : Text(verbatim: ""))
+        Item(name: name, detail: Self.summary(glance)) { Self.mark(glance) }
         #else
         let last = space.entries(in: .agent(agent.id)).last?.answers.first?.message
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -182,7 +185,7 @@ struct Row: View {
                     if let last { Text((last.finishedAt ?? last.createdAt).ago).font(.caption).foregroundStyle(.secondary) }
                 }
                 Text("\(agent.runs) · \(agent.machine)").font(.caption).foregroundStyle(.secondary)
-                Text(glance).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text(Self.summary(glance)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .padding(.vertical, 2)
@@ -191,19 +194,16 @@ struct Row: View {
     }
 
     private var name: String {
-        space.agents.filter { $0.name == agent.name }.count > 1 ? agent.address : agent.name
+        space.agents.contains { $0.name == agent.name && $0.id != agent.id } ? agent.address : agent.name
     }
 
     #if os(iOS)
-    @ViewBuilder private var mark: some View {
-        if case .asking = space.glance(at: agent) {
-            Circle().fill(Color.cinnabar).frame(width: 9, height: 9)
-        } else {
-            switch space.activity(of: agent) {
-            case .running: ProgressView().controlSize(.small)
-            case .idle: Image(systemName: "circle").foregroundStyle(.secondary)
-            case .offline: Image(systemName: "circle.dashed").foregroundStyle(.tertiary)
-            }
+    @ViewBuilder private static func mark(_ glance: Glance) -> some View {
+        switch glance {
+        case .asking: Circle().fill(Color.cinnabar).frame(width: 9, height: 9)
+        case .working: ProgressView().controlSize(.small).accessibilityLabel("Working")
+        case .offline, .session: Image(systemName: "circle.dashed").foregroundStyle(.tertiary)
+        case .nothing, .failed, .queued, .turn, .said: Image(systemName: "circle").foregroundStyle(.secondary)
         }
     }
     #else
@@ -220,8 +220,8 @@ struct Row: View {
         count > 0 ? String(localized: "\(why), \(count) waiting") : why
     }
 
-    private var glance: String {
-        switch space.glance(at: agent) {
+    private static func summary(_ glance: Glance) -> String {
+        switch glance {
         case .asking(let tool): String(localized: "Asks to use \(tool)")
         case .working(let step): step.map(Message.step) ?? String(localized: "Working")
         case .offline(let waiting): Self.waiting(String(localized: "Offline"), waiting)

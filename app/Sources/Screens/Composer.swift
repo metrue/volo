@@ -23,8 +23,7 @@ struct Composer: View {
                         Label("Attach a file", systemImage: "plus")
                             .font(.title3)
                             .foregroundStyle(.primary)
-                            .frame(width: 40, height: 40)
-                            .background(.fill.tertiary, in: Circle())
+                            .disc(.fill.tertiary)
                         #else
                         Label("Attach a file", systemImage: "paperclip")
                         #endif
@@ -43,9 +42,8 @@ struct Composer: View {
                     #if os(iOS)
                     Label("Send", systemImage: "arrow.up")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(ready ? Color(uiColor: .systemBackground) : .secondary)
-                        .frame(width: 40, height: 40)
-                        .background(ready ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: Circle())
+                        .foregroundStyle(ready ? AnyShapeStyle(.background) : AnyShapeStyle(.secondary))
+                        .disc(ready ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary))
                     #else
                     Label("Send", systemImage: "arrow.up.circle.fill").font(.title2)
                     #endif
@@ -124,3 +122,11 @@ struct Composer: View {
         }
     }
 }
+
+#if os(iOS)
+private extension View {
+    func disc(_ fill: some ShapeStyle) -> some View {
+        frame(width: 40, height: 40).background(fill, in: Circle())
+    }
+}
+#endif

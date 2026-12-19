@@ -54,12 +54,7 @@ struct Talk: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
-            // Beside the back button, as plain text rather than in a glass capsule of its own.
-            if #available(iOS 26, *) {
-                ToolbarItem(placement: .topBarLeading) { heading }.sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .topBarLeading) { heading }
-            }
+            ToolbarItem(placement: .topBarLeading) { heading }.bare()
         }
         #else
         .navigationSubtitle(subtitle)
@@ -151,7 +146,7 @@ struct Asking: View {
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
             }
             HStack {
-                Button("Allow") { decide(true) }.buttonStyle(.borderedProminent)
+                Button("Allow") { decide(true) }.prominent()
                 Button("Deny") { decide(false) }.buttonStyle(.bordered)
             }
             .disabled(sending)
