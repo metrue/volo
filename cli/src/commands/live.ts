@@ -25,7 +25,7 @@ import { VERSION } from '../version.js'
 import { resolveAbout } from './about.js'
 import { chatLink, onEvery, parseOptions, Refusal, type Io } from './command.js'
 import { openLog } from './detach.js'
-import { enrol, links, serving, unserved } from './links.js'
+import { enrol, serving, unserved, voloChannels } from './links.js'
 import { addressOf, agentsIn, asName, liveNameFor } from './names.js'
 
 const OPTIONS = { name: { type: 'string' }, machine: { type: 'string' }, 'messages-only': { type: 'boolean' } } as const
@@ -241,7 +241,7 @@ export async function live(argv: string[], io: Io): Promise<number> {
   const served = joining.then(async (j) => {
     if (j instanceof Error) throw j
     void tidy(quiet, id, cwd, machine, log).catch((e: Error) => log(`volo did not tidy: ${e.message}`))
-    const r = await serve({ links: links(quiet, j.served), state: j.state, cwd, signal: abort.signal, log,
+    const r = await serve({ channels: voloChannels(quiet, j.served), state: j.state, cwd, signal: abort.signal, log,
       open: session(edges, { texts: h.texts, messagesOnly, exited: exited.then((x) => x.reason) }) })
     if (r === 'replaced') log(`another volo took over ${address}`)
   }).catch((e: Error) => {

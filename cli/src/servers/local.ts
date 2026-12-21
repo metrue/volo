@@ -23,19 +23,23 @@ const freePort = () => new Promise<number>((resolve, reject) => {
 
 const workersDir = () => join(serverDir(), 'workers')
 
-// A dead worker's record is dropped here, so one stale file does not keep the server running.
+// The workers that need the local server; a dead worker's record is dropped here, so one stale file does not keep the
+// server running.
 export const liveWorkers = () => {
   let live = 0
-  for (const { pid } of workerRecords()) {
-    if (alive(pid)) live++
-    else forgetWorker(pid)
+  for (const { pid, local } of workerRecords()) {
+    if (!alive(pid)) forgetWorker(pid)
+    else if (local !== false) live++
   }
   return live
 }
 
+export const runningWorkers = () => workerRecords().filter((w) => alive(w.pid))
+
 // How a worker was started: what "volo up" was given, and where. A newer volo starts it again from this.
 export type Started = { argv: string[]; cwd: string }
-export type WorkerRecord = { pid: number; version: string; written: number; id?: string } & Partial<Started>
+// local: false for a worker on no server, which needs no local server.
+export type WorkerRecord = { pid: number; version: string; written: number; id?: string; local?: false } & Partial<Started>
 
 // The local server runs while any worker on this machine does; each worker records its pid, the agent it serves, its
 // version for doctor, and how it was started. A session opened in a terminal records no start: only its owner starts it
@@ -48,7 +52,7 @@ export async function stopWorkers<W extends { pid: number }>(workers: W[], wait:
 }
 export const STOP_MS = 20_000
 
-export function registerWorker(record?: { id: string } & Partial<Started>): () => void {
+export function registerWorker(record?: { id: string; local?: false } & Partial<Started>): () => void {
   ensureDir(serverDir())
   ensureDir(workersDir())
   const file = join(workersDir(), String(process.pid))

@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { getAdapter, type Adapter } from '../src/adapters/index.js'
 import { readAgent, readOutbox, removeAgent, writeAgent, writeOutbox, type AgentState } from '../src/state/agents.js'
-import { serve, type Link } from '../src/worker/worker.js'
+import { serve } from '../src/worker/worker.js'
+import type { Channel } from '../src/channels/channel.js'
+import { voloChannel } from '../src/channels/volo.js'
 import { processes, type Event, type Open } from '../src/worker/turn.js'
 import { ServerError } from '../src/servers/client.js'
 import type { RunResult } from '../src/process.js'
@@ -83,7 +85,7 @@ function setup(steps: Step[], runs: RunStep[], opts: Opts = {}) {
   }
   const cwd = opts.cwd ?? '/work', log = (l: string) => { logs.push(l) }
   const go = () => serve({
-    links: [{ name: 'cloud', client: client as never, agentToken: 'AT' }], state, cwd, signal: ac.signal, log,
+    channels: [voloChannel('cloud', client as never, 'AT', state.id)], state, cwd, signal: ac.signal, log,
     sleep: async (ms) => { sleeps.push(ms) },
     open: opts.open ?? processes({ adapter, state, options: [], adopt: opts.adopt, cwd, scratchDir: join(home, 'scratch'), turnTimeoutMs: 1234,
       log, run: run as never }),
@@ -366,11 +368,12 @@ test('the real default sleep keeps the process alive while backing off (no injec
     const file = join(dir, 'probe.mjs')
     writeFileSync(file, `
     import { ServerClient } from './servers/client.js'
+    import { voloChannel } from './channels/volo.js'
     import { serve } from './worker/worker.js'
     import { processes } from './worker/turn.js'
     import { getAdapter } from './adapters/index.js'
     const state = { id: 'a-m', address: 'a@m', harness: 'claude', started: false, links: {} }, log = (l) => console.log(l)
-    const r = await serve({ links: [{ name: 'cloud', client: new ServerClient('http://127.0.0.1:1'), agentToken: 'T' }],
+    const r = await serve({ channels: [voloChannel('cloud', new ServerClient('http://127.0.0.1:1'), 'T', state.id)],
       state, cwd: '.', signal: new AbortController().signal, log,
       open: processes({ adapter: getAdapter('claude'), state, options: [], cwd: '.', scratchDir: '.', turnTimeoutMs: 1000, log }) })
     console.log('worker returned ' + r)`)
@@ -386,7 +389,7 @@ test('the real default sleep keeps the process alive while backing off (no injec
     rmSync(dir, { recursive: true, force: true })
   }
   expect(alive, out).toBe(true)
-  expect(out.match(/server connection failed/g)?.length).toBeGreaterThan(1)
+  expect(out.match(/connection failed/g)?.length).toBeGreaterThan(1)
   expect(out).not.toContain('worker returned')
 }, 60_000)
 
@@ -538,10 +541,10 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // A server for each name in steps: each fake link serves its steps, then answers pongs until every link is done and the
 // worker is idle.
-type LinkStep = Message | Error | (() => Promise<Message>)
-function setupLinks(steps: Record<string, LinkStep[]>, runs: RunStep[],
+type ChannelStep = Message | Error | (() => Promise<Message>)
+function setupChannels(steps: Record<string, ChannelStep[]>, runs: RunStep[],
   o: { copyErrors?: number; copyError?: Error; slowCopyOf?: string; copyHangs?: boolean; revive?: () => Promise<void>
-    takenOver?: string; cwd?: string } = {}) {
+    takenOver?: string; cwd?: string; uncopied?: string } = {}) {
   const ac = new AbortController()
   const names = Object.keys(steps)
   const each = <T>(make: () => T): Record<string, T> => Object.fromEntries(names.map((n) => [n, make()]))
@@ -561,52 +564,50 @@ function setupLinks(steps: Record<string, LinkStep[]>, runs: RunStep[],
   const done = () => names.every((n) => steps[n].length === 0 && lastAsk[n] > lastReply[n]) && runs.length === 0 && running === 0 &&
     names.reduce((sum, n) => sum + replies[n].length, 0) === stdins.length && readOutbox('a-m').length === 0
   const replaced = each(() => new AbortController())
-  const link = (name: string): Link => ({
-    name, agentToken: name === 'local' ? 'LT' : 'RT', ...(name === 'local' && o.revive ? { revive: o.revive } : {}),
-    client: {
-      connect: (_t, _id, { onAnswer }) => ({
-        replaced: replaced[name].signal,
-        async next(): Promise<Message> {
-          lastAsk[name] = events.length
-          events.push(`poll:${name}`)
-          onAnswer()
-          if (o.takenOver === name) { replaced[name].abort(); throw new Error('replaced') }
-          const s = steps[name].shift()
-          if (s === undefined) {
-            while (!ac.signal.aborted) {
-              await delay(5)
-              onAnswer()
-              if (done()) ac.abort()
-            }
-            return never()
+  const channel = (name: string): Channel => ({
+    name, ...(name === 'local' && o.revive ? { revive: o.revive } : {}),
+    listen: ({ onAnswer }) => ({
+      replaced: replaced[name].signal,
+      async next(): Promise<Message> {
+        lastAsk[name] = events.length
+        events.push(`poll:${name}`)
+        onAnswer()
+        if (o.takenOver === name) { replaced[name].abort(); throw new Error('replaced') }
+        const s = steps[name].shift()
+        if (s === undefined) {
+          while (!ac.signal.aborted) {
+            await delay(5)
+            onAnswer()
+            if (done()) ac.abort()
           }
-          if (s instanceof Error) throw s
-          const m = typeof s === 'function' ? await s() : s
-          events.push(`got:${name}:${m.id}`)
-          return m
-        },
-        async progress(mid: string, lines: string[]) { progress[name].push({ mid, lines }) },
-        note() {},
-        asks() {},
-        close() {},
-      }),
-      async reply(_t: string, _id: string, mid: string, body: ReplyBody) {
-        lastReply[name] = events.length
-        events.push(`reply:${name}:${mid}`)
-        replies[name].push({ mid, body })
+          return never()
+        }
+        if (s instanceof Error) throw s
+        const m = typeof s === 'function' ? await s() : s
+        events.push(`got:${name}:${m.id}`)
+        return m
       },
-      async copy(_t: string, _id: string, b: CopyBody) {
-        copies[name].push(b)
-        events.push(`copying:${name}:${b.sourceId}`)
-        if (o.copyHangs) await new Promise(() => {})
-        if (o.slowCopyOf === b.sourceId) await new Promise((r) => setTimeout(r, 40))
-        if (o.copyError) throw o.copyError
-        if (copyErrors-- > 0) throw new TypeError('fetch failed')
-        events.push(`copy:${name}:${b.sourceId}${b.reply ? ':final' : ''}`)
-        return { id: `copy-${b.sourceId}`, text: b.text, status: 'running' as const, createdAt: b.createdAt, origin: b.origin }
-      },
-      async file() { return new Uint8Array() },
+      async progress(mid: string, lines: string[]) { progress[name].push({ mid, lines }) },
+      note() {},
+      asks() {},
+      close() {},
+    }),
+    async reply(mid: string, body: ReplyBody) {
+      lastReply[name] = events.length
+      events.push(`reply:${name}:${mid}`)
+      replies[name].push({ mid, body })
     },
+    ...o.uncopied !== name && { async copy(b: CopyBody) {
+      copies[name].push(b)
+      events.push(`copying:${name}:${b.sourceId}`)
+      if (o.copyHangs) await new Promise(() => {})
+      if (o.slowCopyOf === b.sourceId) await new Promise((r) => setTimeout(r, 40))
+      if (o.copyError) throw o.copyError
+      if (copyErrors-- > 0) throw new TypeError('fetch failed')
+      events.push(`copy:${name}:${b.sourceId}${b.reply ? ':final' : ''}`)
+      return { id: `copy-${b.sourceId}`, text: b.text, status: 'running' as const, createdAt: b.createdAt, origin: b.origin }
+    } },
+    async file() { return new Uint8Array() },
   })
   const run = async (_c: string, _a: string[], r: { stdin: string; signal: AbortSignal; onLine?: (line: string) => void }) => {
     stdins.push(r.stdin)
@@ -621,7 +622,7 @@ function setupLinks(steps: Record<string, LinkStep[]>, runs: RunStep[],
   }
   const logs: string[] = []
   const cwd = o.cwd ?? '/work', log = (l: string) => { logs.push(l) }
-  const go = () => serve({ links: names.map(link), state, cwd, signal: ac.signal, log, sleep: async () => {},
+  const go = () => serve({ channels: names.map(channel), state, cwd, signal: ac.signal, log, sleep: async () => {},
     open: processes({ adapter, state, options: [], cwd, scratchDir: join(home, 'scratch'), turnTimeoutMs: 1234, log, run: run as never }) })
   return { go, ac, state, events, copies, progress, replies, stdins, logs }
 }
@@ -629,7 +630,7 @@ const at = (id: string, text: string, createdAt: number): Message => ({ id, text
 const toolLine = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/work/a.ts' } }] } })
 
 test('a message from either link runs in the one session, oldest first', async () => {
-  const t = setupLinks({ local: [at('l1', 'from local', 1)], cloud: [at('r1', 'from cloud', 2)] }, [ok('one'), ok('two')])
+  const t = setupChannels({ local: [at('l1', 'from local', 1)], cloud: [at('r1', 'from cloud', 2)] }, [ok('one'), ok('two')])
   expect(await t.go()).toBe('stopped')
   expect(t.stdins).toEqual(['from local', 'from cloud'])
   expect(t.replies.local).toEqual([{ mid: 'l1', body: { exitCode: 0, reply: 'one', stderr: '' } }])
@@ -638,15 +639,23 @@ test('a message from either link runs in the one session, oldest first', async (
 })
 
 test('an agent on three servers copies a turn to the two it did not come from, as one sent remotely', async () => {
-  const t = setupLinks({ local: [], cloud: [at('c1', 'hi', 3)], corp: [] }, [ok('done')])
+  const t = setupChannels({ local: [], cloud: [at('c1', 'hi', 3)], corp: [] }, [ok('done')])
   await t.go()
   const base = { sourceId: 'c1', text: 'hi', createdAt: 3, origin: 'remote' }, reply = { exitCode: 0, reply: 'done', stderr: '' }
   expect(t.copies).toEqual({ local: [base, { ...base, reply }], cloud: [], corp: [base, { ...base, reply }] })
   expect(t.replies).toEqual({ local: [], cloud: [{ mid: 'c1', body: reply }], corp: [] })
 })
 
+test('a channel that keeps no copies is sent none: a turn from another channel is copied only where copies are kept', async () => {
+  const t = setupChannels({ local: [], cloud: [at('c1', 'hi', 3)], folder: [] }, [ok('done')], { uncopied: 'folder' })
+  await t.go()
+  const base = { sourceId: 'c1', text: 'hi', createdAt: 3, origin: 'remote' }, reply = { exitCode: 0, reply: 'done', stderr: '' }
+  expect(t.copies).toEqual({ local: [base, { ...base, reply }], cloud: [], folder: [] })
+  expect(t.replies.cloud).toEqual([{ mid: 'c1', body: reply }])
+})
+
 test('a turn is copied to the other link: copy at start, progress to both, final copy with the reply', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 7)], cloud: [] }, [{ ...ok('done'), stdout: `${toolLine}\n${JSON.stringify({ type: 'result', result: 'done' })}` }])
+  const t = setupChannels({ local: [at('l1', 'hi', 7)], cloud: [] }, [{ ...ok('done'), stdout: `${toolLine}\n${JSON.stringify({ type: 'result', result: 'done' })}` }])
   await t.go()
   const base = { sourceId: 'l1', text: 'hi', createdAt: 7, origin: 'local' }
   expect(t.copies.cloud).toEqual([base, { ...base, reply: { exitCode: 0, reply: 'done', stderr: '' } }])
@@ -660,7 +669,7 @@ test('a turn is copied to the other link: copy at start, progress to both, final
 test('a link is never polled while the worker holds a message from it', async () => {
   let turnStarted!: () => void
   const started = new Promise<void>((r) => { turnStarted = r })
-  const t = setupLinks({ local: [at('l1', 'first', 1)], cloud: [async () => { await started; return at('r1', 'second', 2) }] },
+  const t = setupChannels({ local: [at('l1', 'first', 1)], cloud: [async () => { await started; return at('r1', 'second', 2) }] },
     [async () => { turnStarted(); await new Promise((r) => setTimeout(r, 30)); return ok('a') }, ok('b')])
   await t.go()
   expect(t.stdins).toEqual(['first', 'second'])
@@ -673,7 +682,7 @@ test('a link is never polled while the worker holds a message from it', async ()
 })
 
 test('a failed copy goes to the outbox and is sent once the link answers again', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 3)], cloud: [] }, [ok('done')], { copyErrors: 2 })
+  const t = setupChannels({ local: [at('l1', 'hi', 3)], cloud: [] }, [ok('done')], { copyErrors: 2 })
   await t.go()
   const final = { sourceId: 'l1', text: 'hi', createdAt: 3, origin: 'local', reply: { exitCode: 0, reply: 'done', stderr: '' } }
   expect(t.copies.cloud.at(-1)).toEqual(final)
@@ -682,7 +691,7 @@ test('a failed copy goes to the outbox and is sent once the link answers again',
 })
 
 test('a takeover on either link stops the worker as replaced', async () => {
-  const t = setupLinks({ local: [], cloud: [] }, [], { takenOver: 'cloud' })
+  const t = setupChannels({ local: [], cloud: [] }, [], { takenOver: 'cloud' })
   expect(await t.go()).toBe('replaced')
 })
 
@@ -692,7 +701,7 @@ test('after a turn the oldest message across both servers runs first, even when 
   let firstDone!: () => void
   const done = new Promise<void>((r) => { firstDone = r })
   // The local server pushes a message during the turn; the cloud one, asked again after it, answers later.
-  const t = setupLinks({ local: [async () => { await done; return at('lB', 'newer', 200) }],
+  const t = setupChannels({ local: [async () => { await done; return at('lB', 'newer', 200) }],
     cloud: [at('r0', 'zero', 1), async () => { await done; await delay(30); return at('rA', 'older', 100) }] },
   [async () => { await delay(20); firstDone(); return ok('a') }, ok('b'), ok('c')])
   await t.go()
@@ -702,7 +711,7 @@ test('after a turn the oldest message across both servers runs first, even when 
 test('a message claimed during a turn waits for an older one the other server holds', async () => {
   let started!: () => void
   const turn = new Promise<void>((r) => { started = r })
-  const t = setupLinks({ local: [at('l0', 'zero', 1), at('lA', 'older', 50)],
+  const t = setupChannels({ local: [at('l0', 'zero', 1), at('lA', 'older', 50)],
     cloud: [async () => { await turn; return at('rB', 'newer', 100) }] },
   [async () => { started(); await delay(20); return ok('a') }, ok('b'), ok('c')])
   await t.go()
@@ -711,7 +720,7 @@ test('a message claimed during a turn waits for an older one the other server ho
 
 test('no server is polled while a turn runs, also when an outbox flush is under way', async () => {
   writeOutbox('a-m', [{ link: 'cloud', body: { sourceId: 'old', text: 'x', createdAt: 0, origin: 'local', reply: { exitCode: 0, reply: 'y', stderr: '' } } }])
-  const t = setupLinks({ local: [async () => { await delay(10); return at('l1', 'hi', 5) }], cloud: [] },
+  const t = setupChannels({ local: [async () => { await delay(10); return at('l1', 'hi', 5) }], cloud: [] },
     [slowly(80, 'done')], { slowCopyOf: 'old' })
   await t.go()
   const e = t.events
@@ -719,7 +728,7 @@ test('no server is polled while a turn runs, also when an outbox flush is under 
 })
 
 test('a copy that hangs does not stop Ctrl-C', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 1)], cloud: [] }, [ok('done')], { copyHangs: true })
+  const t = setupChannels({ local: [at('l1', 'hi', 1)], cloud: [] }, [ok('done')], { copyHangs: true })
   const result = t.go()
   await until(() => t.events.includes('copying:cloud:l1'))
   t.ac.abort()
@@ -727,7 +736,7 @@ test('a copy that hangs does not stop Ctrl-C', async () => {
 })
 
 test('a copy the server rejects for good is dropped with one log line, not kept for later', async () => {
-  const t = setupLinks({ local: [at('l1', 'hi', 1)], cloud: [] }, [ok('done')], { copyError: new ServerError(404, 'not found') })
+  const t = setupChannels({ local: [at('l1', 'hi', 1)], cloud: [] }, [ok('done')], { copyError: new ServerError(404, 'not found') })
   await t.go()
   expect(readOutbox('a-m')).toEqual([])
   expect(t.logs.filter((l) => l.includes('copy rejected'))).toHaveLength(1)
@@ -736,7 +745,7 @@ test('a copy the server rejects for good is dropped with one log line, not kept 
 
 test('a local server that stops answering is brought back before the worker retries it', async () => {
   let revived = 0
-  const t = setupLinks({ local: [new TypeError('fetch failed'), at('l1', 'hi', 1)], cloud: [] }, [ok('done')],
+  const t = setupChannels({ local: [new TypeError('fetch failed'), at('l1', 'hi', 1)], cloud: [] }, [ok('done')],
     { revive: async () => { revived++ } })
   await t.go()
   expect(revived).toBe(1)
@@ -744,7 +753,7 @@ test('a local server that stops answering is brought back before the worker retr
 })
 
 test('a message is copied to the other server at its start and with its reply', async () => {
-  const t = setupLinks({ local: [], cloud: [at('r1', 'hi all', 3)] }, [ok('done')])
+  const t = setupChannels({ local: [], cloud: [at('r1', 'hi all', 3)] }, [ok('done')])
   await t.go()
   const base = { sourceId: 'r1', text: 'hi all', createdAt: 3, origin: 'remote' }
   expect(t.copies.local).toEqual([base, { ...base, reply: { exitCode: 0, reply: 'done', stderr: '' } }])
@@ -752,7 +761,7 @@ test('a message is copied to the other server at its start and with its reply', 
 
 test('a copied message carries its files\' names, not their bytes', async () => {
   const files = [{ name: 'a.png', type: 'image/png', size: 4 }]
-  const t = setupLinks({ local: [], cloud: [{ ...at('r1', 'see', 3), files }] }, [ok('done')], { cwd: home })
+  const t = setupChannels({ local: [], cloud: [{ ...at('r1', 'see', 3), files }] }, [ok('done')], { cwd: home })
   await t.go()
   expect(t.copies.local[0]).toEqual({ sourceId: 'r1', text: 'see', createdAt: 3, origin: 'remote', files })
 })
@@ -767,19 +776,19 @@ function terminal(said: Array<Event | (() => Promise<unknown>)>, copy?: (link: '
   const notes: Record<string, Array<string | null>> = { local: [], cloud: [] }
   const asks: Record<string, Ask[][]> = { local: [], cloud: [] }
   const verdicts: Partial<Record<string, (id: string, allow: boolean) => void>> = {}, decided: Array<[string, boolean]> = []
-  const link = (name: 'local' | 'cloud'): Link => ({ name, agentToken: name, client: {
-    connect: (_t, _id, { onVerdict }) => {
+  const channel = (name: 'local' | 'cloud'): Channel => ({ name,
+    listen: ({ onVerdict }) => {
       verdicts[name] = onVerdict
       return { replaced: new AbortController().signal, next: never, note: (text) => { notes[name].push(text) },
         asks: (list) => { asks[name].push(list) }, progress: async () => {}, close() {} }
     },
     reply: async () => {}, file: async () => new Uint8Array(),
-    async copy(_t, _id, b) {
+    async copy(b) {
       copies[name].push(b)
       await copy?.(name, b)
       return { id: `copy-${b.sourceId}`, text: b.text, status: 'done', createdAt: b.createdAt }
     },
-  } })
+  })
   const open: Open = (onEvent) => {
     void (async () => {
       for (const e of [...said, { type: 'ended', reason: 'claude exited' } as const]) {
@@ -789,7 +798,7 @@ function terminal(said: Array<Event | (() => Promise<unknown>)>, copy?: (link: '
     })()
     return { send: async () => undefined, close() {}, decide: (id, allow) => { decided.push([id, allow]) } }
   }
-  const go = () => serve({ links: [link('local'), link('cloud')], state, cwd: '/work', signal: new AbortController().signal, log: () => {}, open })
+  const go = () => serve({ channels: [channel('local'), channel('cloud')], state, cwd: '/work', signal: new AbortController().signal, log: () => {}, open })
   return { go, copies, notes, asks, verdicts, decided }
 }
 const answered = { exitCode: 0, reply: 'done', stderr: '', model: 'claude-haiku-5-5' }

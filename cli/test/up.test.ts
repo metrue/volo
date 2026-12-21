@@ -58,6 +58,8 @@ function harness(opts: { regUrl?: string | null; result?: 'stopped' | 'replaced'
         protocol: protocol(url), ...(opts.regUrl === null ? {} : { url: opts.regUrl ?? `${url}/a/rev-air/KEY` }) }
     },
     async chat() { return { url: `${url}/signin/CODE` } },
+    // The worker's connection is the token it opens with: what workerLinks reads.
+    connect: (token: string) => token,
     async logout() {},
     async boot(token: string, id: string, b: unknown) {
       booted.push([token, id, b])
@@ -175,7 +177,8 @@ test('up registers, prints the banner without any token, saves state and runs th
   expect(text).not.toContain('OWNER-SECRET')
   expect(text).not.toContain('AGENT-SECRET')
   expect(h.workerCalls).toHaveLength(1)
-  expect(h.workerCalls[0]).toMatchObject({ links: [{ agentToken: 'AGENT-SECRET' }], cwd: work })
+  expect(h.workerCalls[0]).toMatchObject({ cwd: work })
+  expect(workerLinks(h)).toEqual([['server.test', 'AGENT-SECRET']])
   expect(h.runs[0]).toMatchObject({ options: ['--model', 'opus'], turnTimeoutMs: 120 * 60_000, cwd: work })
   expect(readAgent('rev-air')).toMatchObject({ address: 'rev@air', harness: 'claude', links: { 'server.test': { relay: 'https://server.test' } }, cwd: work })
   expect(h.savedAtWorkerStart[0]?.links['server.test']?.agentToken).toBe('AGENT-SECRET')
@@ -221,7 +224,7 @@ test('with a saved agent token, up boots with it on the saved server without the
   expect(h.booted).toEqual([['OLD-SECRET', 'rev-air', { harness: 'claude', cwd: readAgent('rev-air')!.cwd, links: ['local', 'remote'], version: VERSION, rooms: true }]])
   expect(h.urls).toEqual(['https://saved.server'])
   expect(h.savedAtWorkerStart[0]).toMatchObject({ links: { 'saved.server': { agentToken: 'BOOTED-SECRET' } }, started: true, cwd: work })
-  expect(h.workerCalls[0].links[0].agentToken).toBe('BOOTED-SECRET')
+  expect(workerLinks(h)[0][1]).toBe('BOOTED-SECRET')
   expect(h.out()).toContain(unchangedUrl)
   const text = h.out() + h.err()
   for (const secret of ['OLD-SECRET', 'BOOTED-SECRET', 'OWNER-SECRET']) expect(text).not.toContain(secret)
@@ -332,7 +335,7 @@ test('an empty derived machine name requires --machine', async () => {
   expect(h.err()).toContain('--machine')
 })
 
-const workerLinks = (h: ReturnType<typeof harness>) => h.workerCalls[0].links.map((l) => [l.name, l.agentToken])
+const workerLinks = (h: ReturnType<typeof harness>) => h.workerCalls[0].channels.map((l) => [l.name, l.listen({} as never) as unknown as string])
 test('a session the harness command names is handed to the worker, and saved only once it answers', async () => {
   const id = '11111111-2222-4333-8444-555555555555'
   const h = harness()
@@ -551,7 +554,7 @@ test('the local address brings the local server back when it stops answering', a
   const h = harness({ local: LOCAL })
   const starts: boolean[] = []
   h.io.localServer = async (o) => { starts.push(o.start); return LOCAL }
-  h.io.serve = async (o) => { await o.links.find((l) => l.name === 'local')?.revive?.(); return 'stopped' }
+  h.io.serve = async (o) => { await o.channels.find((l) => l.name === 'local')?.revive?.(); return 'stopped' }
   expect(await main(up(), h.io)).toBe(0)
   expect(starts).toEqual([true, true])
 })

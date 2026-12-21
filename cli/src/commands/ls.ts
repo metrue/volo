@@ -1,10 +1,13 @@
 import { duration, iso } from '../protocol/time.js'
 import type { AgentStatus } from '../protocol/types.js'
+import { channelSpecs } from '../channels/index.js'
+import { runningWorkers } from '../servers/local.js'
 import { listAgents } from '../state/agents.js'
 import { agentId, chatLink, labelled, onEvery, parseOptions, printJson, Refusal, UsageError, type Io } from './command.js'
 
+// channels: its channels beside servers, which only say whether its worker runs here.
 type Agent = { id: string; address: string; harness: string; cwd?: string; live?: boolean
-  links: Record<string, { url: string; status?: AgentStatus }> }
+  links: Record<string, { url: string; status?: AgentStatus }>; channels?: string[]; running?: boolean }
 type Answered = (link: string, url: string) => boolean
 type Listed = ReturnType<typeof describe>
 
@@ -32,15 +35,17 @@ export async function ls(argv: string[], io: Io): Promise<number> {
 // The agents saved here, merged with what each server says of its own.
 async function gather(io: Io, only?: string) {
   const wanted = (id: string) => !only || id === only
-  const agents = new Map<string, Agent>(listAgents().filter((a) => wanted(a.id)).map((a) => [a.id,
-    { id: a.id, address: a.address, harness: a.harness, cwd: a.cwd, live: a.live,
+  const saved = listAgents().filter((a) => wanted(a.id))
+  const running = new Set(saved.some((a) => a.channels) ? runningWorkers().flatMap((w) => w.id ?? []) : [])
+  const agents = new Map<string, Agent>(saved.map((a) => [a.id,
+    { id: a.id, address: a.address, harness: a.harness, cwd: a.cwd, live: a.live, channels: a.channels, running: running.has(a.id),
       links: Object.fromEntries(Object.entries(a.links).map(([link, l]) => [link, { url: l.relay }])) }]))
   const heard = new Set<string>()
   const unanswered = await onEvery(io, (r) => r.client.list(r.owner), (r, list) => {
     heard.add(r.url)
     for (const s of list.filter((s) => wanted(s.id))) {
       const prev = agents.get(s.id)
-      agents.set(s.id, { id: s.id, address: s.address, harness: s.harness, cwd: s.cwd ?? prev?.cwd, live: s.live || prev?.live,
+      agents.set(s.id, { ...prev, id: s.id, address: s.address, harness: s.harness, cwd: s.cwd ?? prev?.cwd, live: s.live || prev?.live,
         links: { ...prev?.links, [r.name]: { url: r.url, status: s } } })
     }
   }, only).catch((e: unknown): string[] => { if (e instanceof Refusal && agents.size) return []; throw e })
@@ -57,7 +62,10 @@ function describe(a: Agent, answered: Answered) {
     const state = status?.online ? 'online' : status?.note ? 'held' : status || answered(link, url) ? offline : 'unknown'
     const since = status && !status.online && status.lastSeen
     return { link, state, chat: chatLink(url, a.id), lastSeen: iso(since || undefined), detail: since ? `${state} since ${utc(since)}` : state }
-  })
+  }).concat(channelSpecs(a.channels).map(({ name, value = '' }) => {
+    const state = a.running ? 'online' : 'stopped'
+    return { link: name, state, chat: value, lastSeen: undefined, detail: state }
+  }))
   const known = Object.values(a.links).flatMap((l) => l.status ?? [])
   const started = known.flatMap((s) => s.online && s.startedAt ? [s.startedAt] : [])
   const latest = (key: 'model' | 'workdir' | 'sandbox' | 'about') => (known.find((s) => s.online && s[key]) ?? known.find((s) => s[key]))?.[key] ?? ''

@@ -1,7 +1,8 @@
 import { ServerError, type ServerClient } from '../servers/client.js'
 import { readAgent, writeAgent, type AgentState } from '../state/agents.js'
 import { host, loginCommand, logins, type Login } from '../state/login.js'
-import type { Link } from '../worker/worker.js'
+import type { Channel } from '../channels/channel.js'
+import { voloChannel } from '../channels/volo.js'
 import { PROTOCOL } from '../protocol/version.js'
 import { localServer, newClient, olderServer, Refusal, type Io } from './command.js'
 
@@ -65,13 +66,12 @@ export function serving(io: Io, enrolled: Enrolled[], problems: Problem[], live 
 export const unserved = (problems: Problem[]) =>
   new Refusal([...problems.map(([, p]) => p), ...(problems.some(([name]) => name !== 'local') ? [] : [NOT_LOGGED_IN])].join('\n'))
 
-export function links(io: Io, served: Enrolled[]): Link[] {
+export function voloChannels(io: Io, served: Enrolled[]): Channel[] {
   const revive = async () => {
     const r = await localServer(io, true)
     if ('problem' in r) io.stderr(`The local server did not come back: ${r.problem}\n`)
   }
-  return served.map((e) => ({ name: e.address.name, client: e.client, agentToken: e.reg.agentToken,
-    ...(e.address.name === 'local' ? { revive } : {}) }))
+  return served.map((e) => voloChannel(e.address.name, e.client, e.reg.agentToken, e.reg.id, e.address.name === 'local' ? revive : undefined))
 }
 
 // Boots with the saved agent token, or registers with the server's owner token. A server that cannot be reached keeps the

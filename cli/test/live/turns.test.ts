@@ -13,6 +13,7 @@ import { serve } from '../../src/worker/worker.js'
 import { runProcess, type RunResult } from '../../src/process.js'
 import type { Ask, Harness, ReplyBody } from '../../src/protocol/types.js'
 import type { Hears } from '../../src/servers/connection.js'
+import { voloChannel } from '../../src/channels/volo.js'
 import { cli, plainEnv } from './shared.js'
 
 const TURN_MS = 300_000
@@ -100,7 +101,7 @@ async function send(a: Agent, text: string, options: string[],
     async reply(_t: string, _id: string, _mid: string, b: ReplyBody) { body = b },
     async file() { return new TextEncoder().encode(o.file?.text) },
   }
-  await serve({ links: [{ name: 'server.test', client: client as never, agentToken: 't' }], state: a.state, cwd: a.work, signal: ac.signal,
+  await serve({ channels: [voloChannel('server.test', client as never, 't', a.state.id)], state: a.state, cwd: a.work, signal: ac.signal,
     log: console.log, open: processes({ adapter: built(a.harness), state: a.state, options, adopt: o.adopt, cwd: a.work,
       scratchDir: a.scratch, turnTimeoutMs: o.timeoutMs ?? TURN_MS, log: console.log,
       run: async (command, args, ro) => (run = await runProcess(command, args, { ...ro, env })) }) })

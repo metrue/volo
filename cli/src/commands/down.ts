@@ -1,7 +1,6 @@
 import { realpathSync } from 'node:fs'
-import { STOP_MS, stopWorkers, workerRecords, type WorkerRecord } from '../servers/local.js'
+import { runningWorkers, STOP_MS, stopWorkers, type WorkerRecord } from '../servers/local.js'
 import { readAgent } from '../state/agents.js'
-import { alive } from '../state/files.js'
 import { agentId, parseOptions, Refusal, UsageError, type Io } from './command.js'
 
 // volo down [<name@machine>] [--all]: takes agents on this machine offline, this folder's by default. Each keeps its name,
@@ -37,7 +36,6 @@ export async function downFor(id: string, io: Io): Promise<void> {
   if (left.length) throw new Refusal(`${addressOf(left[0])} did not stop (pid ${left[0].pid}); kill it, then run this again.`)
 }
 
-const runningWorkers = () => workerRecords().filter((w) => alive(w.pid))
 const addressOf = (w: WorkerRecord) => (w.id && readAgent(w.id)?.address) ?? `pid ${w.pid}`
 
 // The workers of "volo up" serving the agent; a session opened in a terminal records no start, and is quit there.
