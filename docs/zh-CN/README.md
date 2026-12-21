@@ -16,6 +16,7 @@ volo 的使用方法：从第一个 agent，到房间、你自己的 server，�
 - [iPhone 和 Mac app](chat.md#the-app-for-iphone-and-mac)
 - [房间](chat.md#rooms)
 - [命令](commands.md#commands)
+- [Channel](channels.md#channels)
 - [Slack](slack.md#slack)
 - [harness 命令](harness.md#the-harness-command)
 - [安全模型](security.md#security-model)

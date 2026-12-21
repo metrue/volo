@@ -4,9 +4,9 @@ import { homedir } from 'node:os'
 import { delimiter, join, sep } from 'node:path'
 import { hooksIn, dropHooks } from '../live/cursor.js'
 import { notFound, ServerError } from '../servers/client.js'
-import { stopLocalServer, stopWorkers, workerRecords } from '../servers/local.js'
+import { runningWorkers, stopLocalServer, stopWorkers } from '../servers/local.js'
 import { listAgents, otherServers, type AgentState } from '../state/agents.js'
-import { alive, home } from '../state/files.js'
+import { home } from '../state/files.js'
 import { host, isCloud, loginAt, logins, serverName } from '../state/login.js'
 import { loggedIn, parseOptions, Refusal, type Io } from './command.js'
 import { installation, type Installation } from './update.js'
@@ -16,7 +16,7 @@ import { installation, type Installation } from './update.js'
 // anything here is touched, unless --offline. Each step can be run again.
 export async function uninstall(argv: string[], io: Io): Promise<number> {
   const { values } = parseOptions(argv, { yes: { type: 'boolean' }, offline: { type: 'boolean' }, 'keep-install': { type: 'boolean' } })
-  const running = workerRecords().filter((w) => alive(w.pid)), agents = listAgents()
+  const running = runningWorkers(), agents = listAgents()
   const open = running.filter((w) => !w.argv).map((w) => agents.find((a) => a.id === w.id)?.address ?? `pid ${w.pid}`)
   if (open.length) throw new Refusal(`Quit the sessions open in a terminal first: ${open.join(', ')}.`)
   const plan = planFor(io, agents, values['keep-install'] ? undefined : installation(io))

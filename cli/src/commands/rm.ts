@@ -10,7 +10,9 @@ export async function rm(argv: string[], io: Io): Promise<number> {
   if (extra.length) throw new UsageError('rm takes one address')
   if (values.server !== undefined) return leave(io, id, address!, values.server)
   await downFor(id, io)
-  if ((await onEvery(io, (r) => r.client.remove(r.owner, id), () => {}, id)).length) {
+  // An agent on no server, only on its other channels, is this machine's alone.
+  const saved = readAgent(id), onServers = !saved || Object.keys(saved.links).length > 0
+  if (onServers && (await onEvery(io, (r) => r.client.remove(r.owner, id), () => {}, id)).length) {
     io.stderr(`Run "volo rm ${address}" again once it answers.\n`)
     return 1
   }

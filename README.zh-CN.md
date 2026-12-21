@@ -65,6 +65,7 @@ volo claude                        # the session you are working in becomes an a
 - [远程地址](docs/zh-CN/remote.md)：volo cloud、你自己的 server、多台机器上的 agent
 - [聊天页](docs/zh-CN/chat.md)：agent 页面、所有 agent 共用的聊天页、app、房间
 - [命令](docs/zh-CN/commands.md)：每条命令及其作用
+- [Channel](docs/zh-CN/channels.md)：用 `--channel` 为 agent 增加接收消息的途径，例如一个文件夹或你自己写的 channel
 - [Slack](docs/zh-CN/slack.md)：在 Slack 里提出请求，负责这项工作的 agent 会回复
 - [harness 命令](docs/zh-CN/harness.md)：harness 选项、session、接入你自己的 session、权限、沙箱
 - [安全与限制](docs/zh-CN/security.md)：每种凭证能访问什么，以及各项限制

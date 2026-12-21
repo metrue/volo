@@ -38,11 +38,13 @@ export type Command = (argv: string[], io: Io) => Promise<number>
 export const USAGE = `usage: volo <command>
 
   up <harness command> [--name <name>] [--machine <m>] [--cwd <dir>] [--turn-timeout <minutes>] [--new]
-     [--watch] [--server <server>]... [--about <text>]
+     [--watch] [--server <server>]... [--channel <name>[=<value>]]... [--about <text>]
      start an agent here in the background, named like volo-swift-falcon (reused on the next run here). The harness
      command is claude, codex, pi or cursor-agent, with its own options in quotes: volo up 'claude --model opus'.
      --watch keeps it in this terminal, showing its steps, until Ctrl-C. --server puts it on a server this machine is
-     logged in to, beside the ones it is on; a new agent is put on the first login when none is named. --about says
+     logged in to, beside the ones it is on; a new agent is put on the first login when none is named. --channel
+     takes its messages from a channel too, or from channels alone when volo is not one of them: the package
+     volo-channel-<name>, or a channel module's path; volo is its servers, volo=<server> is --server. --about says
      what it is for, kept for later ups (--about '' forgets it); without it, the folder's README says
   down [<name@machine>] [--all]  take this folder's agents offline, or the one named, or all on this machine; they
      keep their names, pages and conversations for the next up

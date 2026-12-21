@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { isPermanent, type ServerClient, type ServerError } from '../servers/client.js'
+import type { Copying } from '../channels/channel.js'
+import { isPermanent, type ServerError } from '../servers/client.js'
 import { readOutbox, writeOutbox, type OutboxEntry } from '../state/agents.js'
 import type { CopyBody } from '../protocol/types.js'
 
-type Link = { name: string; agentToken: string; client: Pick<ServerClient, 'copy'> }
+type Kept = Pick<Copying, 'name' | 'copy'>
 
 // Copies turns to a server that did not run them: a finished turn to the worker's other servers, and a turn typed in the
 // terminal or a line between turns to every server. A copy waits in the outbox while its server is unreachable, until
@@ -11,7 +12,7 @@ type Link = { name: string; agentToken: string; client: Pick<ServerClient, 'copy
 export class Mirror {
   // Outbox changes are serialised: a flush and a finished turn may both update it.
   private saved = Promise.resolve()
-  private flushing = new Set<Link>()
+  private flushing = new Set<Kept>()
   private sending = new Set<Promise<void>>()
   // Until when each server refuses turns typed in the terminal: the account copied all its plan allows today.
   private full = new Map<string, number>()
@@ -19,8 +20,8 @@ export class Mirror {
   constructor(private id: string, private log: (line: string) => void,
     private unlessAborted: <T>(p: Promise<T>) => Promise<T | 'abort'>) {}
 
-  copy(link: Link, body: CopyBody): Promise<void> {
-    const sent = this.send(link, body)
+  copy(channel: Kept, body: CopyBody): Promise<void> {
+    const sent = this.send(channel, body)
     this.sending.add(sent)
     void sent.finally(() => this.sending.delete(sent))
     return sent
@@ -31,33 +32,33 @@ export class Mirror {
     while (this.sending.size) await Promise.all(this.sending)
   }
 
-  async flush(link: Link): Promise<void> {
-    if (this.flushing.has(link)) return
-    this.flushing.add(link)
+  async flush(channel: Kept): Promise<void> {
+    if (this.flushing.has(channel)) return
+    this.flushing.add(channel)
     try {
-      for (const { body } of readOutbox(this.id).filter((e) => e.link === link.name)) {
-        if (!this.refuses(link, body)) {
-          try { await link.client.copy(link.agentToken, this.id, body) } catch (e) {
+      for (const { body } of readOutbox(this.id).filter((e) => e.link === channel.name)) {
+        if (!this.refuses(channel, body)) {
+          try { await channel.copy(body) } catch (e) {
             if (!isPermanent(e)) return
-            this.rejected(link, body, e as ServerError)
+            this.rejected(channel, body, e as ServerError)
           }
         }
-        await this.update((entries) => entries.filter((e) => e.link !== link.name || e.body.sourceId !== body.sourceId))
+        await this.update((entries) => entries.filter((e) => e.link !== channel.name || e.body.sourceId !== body.sourceId))
       }
-    } finally { this.flushing.delete(link) }
+    } finally { this.flushing.delete(channel) }
   }
 
-  private async send(link: Link, body: CopyBody): Promise<void> {
-    if (this.refuses(link, body)) return
-    try { await this.unlessAborted(link.client.copy(link.agentToken, this.id, body)) } catch (e) {
-      if (isPermanent(e)) return this.rejected(link, body, e as ServerError)
-      this.log(`${link.name}: turn ${body.sourceId.slice(0, 8)} not copied yet (${(e as Error).message})`)
-      await this.update((entries) => [...entries, { link: link.name, body }])
+  private async send(channel: Kept, body: CopyBody): Promise<void> {
+    if (this.refuses(channel, body)) return
+    try { await this.unlessAborted(channel.copy(body)) } catch (e) {
+      if (isPermanent(e)) return this.rejected(channel, body, e as ServerError)
+      this.log(`${channel.name}: turn ${body.sourceId.slice(0, 8)} not copied yet (${(e as Error).message})`)
+      await this.update((entries) => [...entries, { link: channel.name, body }])
     }
   }
 
-  private refuses(link: Link, body: CopyBody) {
-    return body.origin === 'terminal' && Date.now() < (this.full.get(link.name) ?? 0)
+  private refuses(channel: Kept, body: CopyBody) {
+    return body.origin === 'terminal' && Date.now() < (this.full.get(channel.name) ?? 0)
   }
 
   private update(change: (entries: OutboxEntry[]) => OutboxEntry[]) {
@@ -67,11 +68,11 @@ export class Mirror {
 
   // A server that copied all the turns typed in the terminal its plan allows today is sent none until it resets, and
   // a line saying so.
-  private rejected(link: Link, body: CopyBody, e: ServerError) {
-    this.log(`${link.name}: copy rejected (${e.message}); turn ${body.sourceId.slice(0, 8)} is not copied there`)
-    if (e.over?.limit !== 'terminalTurnsPerDay' || this.refuses(link, body)) return
-    this.full.set(link.name, e.over.resetsAt)
-    void this.copy(link, { sourceId: randomUUID(), text: e.detail ?? 'Turns typed in the terminal stay there today.',
+  private rejected(channel: Kept, body: CopyBody, e: ServerError) {
+    this.log(`${channel.name}: copy rejected (${e.message}); turn ${body.sourceId.slice(0, 8)} is not copied there`)
+    if (e.over?.limit !== 'terminalTurnsPerDay' || this.refuses(channel, body)) return
+    this.full.set(channel.name, e.over.resetsAt)
+    void this.copy(channel, { sourceId: randomUUID(), text: e.detail ?? 'Turns typed in the terminal stay there today.',
       createdAt: Date.now(), origin: 'line' })
   }
 }

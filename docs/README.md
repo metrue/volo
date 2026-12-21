@@ -16,6 +16,7 @@ How to use volo: from your first agent to rooms, your own server and what each c
 - [The app for iPhone and Mac](chat.md#the-app-for-iphone-and-mac)
 - [Rooms](chat.md#rooms)
 - [Commands](commands.md#commands)
+- [Channels](channels.md#channels)
 - [Slack](slack.md#slack)
 - [The harness command](harness.md#the-harness-command)
 - [Security model](security.md#security-model)
