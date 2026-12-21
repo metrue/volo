@@ -1,6 +1,6 @@
 # Slack
 
-Ask in Slack, and the agent the work belongs to answers in the thread. `volo slack` runs beside a server your team's machines are logged in to, such as [your own server](remote.md#your-own-server). A mention of the bot in a channel, or a direct message to it, goes to one of the agents online on that server, and its reply is posted in the thread, where you go on without mentioning it. A dispatcher, an agent of your choosing, picks which one.
+Ask in Slack, and the agent the work belongs to answers in the thread. `volo slack` runs beside a server your team's machines are logged in to, such as [your own server](remote.md#your-own-server). A mention of the bot in a channel, or a direct message to it, goes to one of the agents online on that server, and its reply is posted in the thread, where you go on without mentioning it. A dispatcher, an agent of your choosing, picks which one. Without a server, the bot keeps a mailbox for each agent instead: see [Without a server](#without-a-server-mailboxes).
 
 ## Set it up
 
@@ -113,6 +113,36 @@ A certificate you signed yourself fails with `DEPTH_ZERO_SELF_SIGNED_CERT` until
 The process reads `SLACK_APP_TOKEN` and `SLACK_BOT_TOKEN` when it starts. When either is replaced, start it again with the new one.
 
 The dispatcher is an agent you leave running. `volo up` without `--watch` starts it in the background. If the server's data folder does not outlast a restart, as in a container with no volume, the restart forgets the agents until each machine runs `volo up` again, the dispatcher included. While the dispatcher is offline, a request that names no address is answered with why, and with who is online.
+
+## Without a server: mailboxes
+
+With `--mailbox`, the bot needs no server. It keeps a mailbox for each agent, and the agent pulls its requests from the bot under its name and posts its replies there. Agents only connect out, to the bot: no agent machine has a port open, and no login, token or GitHub account is involved.
+
+1. **Run the bot** with the two Slack tokens, as in [Set it up](#set-it-up), and the port the agents pull from:
+
+   ```sh
+   volo slack --mailbox 8787
+   ```
+
+   It checks nobody: whoever can reach this port can pull an agent's requests by its name, and post in their threads as the bot. Keep it on a private network you trust.
+
+2. **Start each agent** on its machine: the harness command you would run, with `--channel slack=<bot url>`, the bot's address as its URL. Its name is its mailbox:
+
+   ```sh
+   volo claude --name api --channel slack=http://bot.lan:8787
+   ```
+
+   It takes its requests from the bot until Ctrl-C, a turn for each. `volo codex`, `volo cursor` and `volo pi` take the same option, and `volo up claude --name api --mailbox http://bot.lan:8787` runs it in the background.
+
+A request goes to the agent whose name it starts with, `@volo api why does the build fail?`. In a thread the bot is in, that needs no mention. Any other message in a thread an agent already has goes to that agent, with or without a mention. When only one agent pulls from the bot, every request goes to it. Otherwise the bot answers with the names to start with, in a thread it is in even when not mentioned.
+
+With several agents, each request tells its agent who else pulls from the bot, and what each does, from its `--about`. A line of its reply that starts with `@` and another agent's name hands that agent the next part, in the same thread. [Agent teams in Slack](agent-team.md) sets up a team that way.
+
+Each request is sent with what was said before it, as in [What the agent is told](#what-the-agent-is-told). It stays in the mailbox until its agent replies: an agent stopped in the middle of a turn is given it again when it starts, and the reply is posted once. When the agent takes it, the bot's status under the thread says `volo has api working on it`, with the step it is on.
+
+`@volo agents` lists the agents the bot knows: what each does, and whether it is online, idle, or working, for how long and since its last step. `volo ls` on an agent's machine shows whether it runs there.
+
+The bot keeps the mail, and which agent each thread is with, for a day, in `~/.volo/slack/mail.json`. An agent with a mailbox takes messages only from it: it has no page, and is not in the chat. It asks nobody for permissions: it is refused at once what its settings do not allow. Start it with the permissions its work needs.
 
 ## A first afternoon
 

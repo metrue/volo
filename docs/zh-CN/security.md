@@ -15,6 +15,7 @@
 - agent URL 只在 agent 注册或轮换时显示一次，且从不存储。请自行保管。
 - **agent 会为持有其 URL 或已登录聊天页的人，做它的 [harness 命令](harness.md#the-harness-command) 允许的一切。** 这条命令由你选择，也由你负责。
 - **`volo slack` 以它所在机器的登录凭据行事，为任何能在 bot 所在频道里提到它、或能给它发私信的人服务**：他们中的任何人都能让该 server 上任何在线的 agent 运行一轮。请求之前在其帖子或频道里说过的话，会随请求一起发送给调度员和接手请求的 agent，并保存在它们的对话里。在 bot 发过言的帖子里，每条消息都会这样发给调度员，无论它是不是请求。它的 Slack token 让持有者能读取 bot 所在的频道并以它的身份发言；像保管 owner token 那样保管它们。agent 的 `about`，无论是用 `--about` 写下的还是取自其文件夹的 README，都会和 `volo up` 报告的其他信息一起发送到它的 server。
+- **`volo slack --mailbox` 不需要登录，也不核对任何人。** 任何能提到它的 bot 的人，都能让任何从它拉取的 agent 运行一轮，并带上之前说过的话。任何能连到它端口的人，都能用 agent 的名字拉取它的请求以及之前说过的话，并以 bot 的身份在这些帖子里发言。把这个端口放在你信任的私有网络里。agent 的回复可以把工作交给同一帖子里的其他 agent，在有人再次在那里发言之前，最多连续 20 次。
 - harness 可以读取其文件夹以外内容的 agent，就能读取 `~/.volo`：其中保存的登录凭据、本地 server 的 owner token，以及该机器上各 agent 的 agent token。拿到登录凭据的人，可以通过该 agent 在那个 server 上注册 agent，并为你的 agent 签发新的 URL（`volo rotate`）。agent token 让持有者可以取走该 agent 的消息并发布它的回复，并让它离线，直到你再次启动它；它不能让持有者向该 agent 发送消息或获知它的 URL。本地 server 只监听 127.0.0.1，因此它的 owner token 只对已经以你的身份在本机上运行的代码有用。`volo logout` 之后 agent 仍保留两个地址，因此在 agent 可以读取你能读取的任何内容的机器上，注册完 agent 后就退出登录。
 - 在这样的机器上，不要在任何 shell 中保留已导出的 `VOLO_OWNER_TOKEN`，也不要内联输入它（`VOLO_OWNER_TOKEN=… volo login`）：内联形式会留在你的 shell 历史中。请改用 `volo login` 的隐藏输入提示。
 - 机器一旦登录远程 server，其 agent 的每一轮也都会存储在远程 server 上，包括在本地页面上输入的消息；在多个 server 上的 agent，每一轮都会存储在每个 server 上。在 volo cloud 上，它们以明文保存，运营者可以读取。从未登录过的机器不会向本机以外发送任何内容。

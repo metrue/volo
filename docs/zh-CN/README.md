@@ -18,6 +18,7 @@ volo 的使用方法：从第一个 agent，到房间、你自己的 server，�
 - [命令](commands.md#commands)
 - [Channel](channels.md#channels)
 - [Slack](slack.md#slack)
+- [Slack 里的 agent 团队](agent-team.md#agent-teams-in-slack)
 - [harness 命令](harness.md#the-harness-command)
 - [安全模型](security.md#security-model)
 - [限制](security.md#limits)

@@ -18,6 +18,7 @@ How to use volo: from your first agent to rooms, your own server and what each c
 - [Commands](commands.md#commands)
 - [Channels](channels.md#channels)
 - [Slack](slack.md#slack)
+- [Agent teams in Slack](agent-team.md#agent-teams-in-slack)
 - [The harness command](harness.md#the-harness-command)
 - [Security model](security.md#security-model)
 - [Limits](security.md#limits)

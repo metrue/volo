@@ -50,7 +50,7 @@ export class Desk {
       const all = await client.list(owner)
       const named = r.overheard ? undefined : addressed(r.text), known = named && all.find((a) => a.id === named.id)
       if (named && !known) return await say(`No agent is called ${named.address} on ${name}.${this.online(all)}`)
-      const said = await this.before(r)
+      const said = await before(r, this.log)
       const picked: Picked = known ? { agent: known }
         : await pick(this.server, this.dispatcher, all, (ask) => message(ask + (r.overheard ? OVERHEARD : ''), r.text, r.from, said), r.overheard ? undefined : finding(show))
       if (!picked.agent && r.overheard) return this.log(`What was overheard was left alone: ${picked.why}`)
@@ -59,20 +59,11 @@ export class Desk {
       const { agent, brief } = picked
       const sent = await client.send(owner, agent.id, message('', named?.text ?? r.text, r.from, said, brief), 0)
       const done = await settled(client, owner, agent.id, sent, working(agent, show))
-      await say(done.status === 'failed' ? `**${agent.address}** failed: ${done.error ?? 'failed'}`
-        : `**${agent.address}**:\n\n${done.reply || '(no reply)'}`)
+      await say(answer(agent.address, done.status === 'failed' ? done.error ?? 'failed' : undefined, done.reply))
     } catch (err) {
       this.log(`A request was not answered: ${(err as Error).message}`)
       await say(`Something went wrong: ${(err as Error).message}`).catch(() => {})
     }
-  }
-
-  // A request is still taken when the conversation it came from cannot be read: the agent can ask.
-  private async before(r: Request): Promise<Said[]> {
-    return await r.before?.().catch((err: unknown) => {
-      this.log(`What was said before a request could not be read: ${(err as Error).message}`)
-      return []
-    }) ?? []
   }
 
   private online(all: AgentStatus[]): string {
@@ -81,6 +72,18 @@ export class Desk {
       'Start a message with one of these addresses to send it there.' : ''
   }
 }
+
+// A request is still taken when the conversation it came from cannot be read: the agent can ask.
+export async function before(r: Pick<Request, 'before'>, log: (line: string) => void): Promise<Said[]> {
+  return await r.before?.().catch((err: unknown) => {
+    log(`What was said before a request could not be read: ${(err as Error).message}`)
+    return []
+  }) ?? []
+}
+
+// What the asker reads once an agent is done with their request: its reply, or why it failed, under its name.
+export const answer = (who: string, failed: string | undefined, reply?: string) =>
+  failed ? `**${who}** failed: ${failed}` : `**${who}**:\n\n${reply || '(no reply)'}`
 
 const candidates = (all: AgentStatus[], dispatcher: string) => all.filter((a) => a.online && a.id !== dispatcher)
 
@@ -153,7 +156,7 @@ function answered(reply: string): { agent?: unknown; why?: unknown; brief: strin
 // One message: ask, the dispatcher's brief when there is one, the conversation the request came from, then the request
 // and who asks, when that is known. Where the message has no room for all of it, the brief is cut to its start, in at
 // most half the room, and the conversation to its latest messages. A request alone is sent as it is.
-function message(ask: string, text: string, from: string | undefined, said: Said[], brief = ''): string {
+export function message(ask: string, text: string, from: string | undefined, said: Said[], brief = ''): string {
   const request = (said.length || brief || from || ask ? `The request${from ? `, from ${from}` : ''}:\n` : '') + text
   const room = MAX_TEXT_BYTES - utf8Bytes(`${ask}${BRIEF}\n\n\n${SAID}\n${LEFT_OUT}\n\n\n${request}`)
   const start = fit(brief, room / 2), lines = latest(said.map((s) => `${s.from}: ${s.text}`), room - utf8Bytes(start))

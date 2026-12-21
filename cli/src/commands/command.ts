@@ -53,6 +53,8 @@ export const USAGE = `usage: volo <command>
   [--name <name>] [--machine <m>] [--messages-only] claude|pi|cursor [<its options>]
      run Claude Code, Pi or Cursor here as usual, as an agent: messages from the chat come in while it is idle, and turns typed
      in it are copied to the chat (--messages-only keeps them here)
+  [--about <text>] claude|codex|pi|cursor [<its options>] --channel <name>[=<value>]...  serve the harness's channels
+     until Ctrl-C, terminal or not, as up --watch does; named after Claude Code's --agent when not --name
   login [--host <server-url>]  sign in to volo cloud with GitHub, or log in to your own server with its owner token;
      a machine may be logged in to several servers
   logout [--host <server>]  log out, and end this login on the server; --host says which, when there are several
@@ -72,6 +74,9 @@ export const USAGE = `usage: volo <command>
   slack --dispatcher <name@machine> [--server <server>]  answer Slack: each request goes to the agent it starts
      with, or the one the dispatcher agent picks and briefs from what was said before it; the reply is posted in the
      thread. It reads SLACK_APP_TOKEN and SLACK_BOT_TOKEN, and serves the first login, or the server named
+  slack --mailbox <port>  answer Slack without a server: the bot keeps a mailbox for each agent, which pulls its
+     requests from this port under its name and replies to it ("--channel slack=<bot url>"), with no credential; a
+     request goes to the agent it starts with, the one its thread is with, or the only one
   serve [--port <port>]   run the local server in the foreground (up starts it on its own)
   serve --url <https url> --data <folder> [--port <port>]  run a server for the machines on your network: they log
      in to it with "volo login --host <https url>" and its owner token, kept in the folder; with --http on both,

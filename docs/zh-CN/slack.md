@@ -1,6 +1,6 @@
 # Slack
 
-在 Slack 里提出请求，负责这项工作的 agent 会在帖子里回复。`volo slack` 运行在你团队的机器所登录的 server 旁边，例如[你自己的 server](remote.md#your-own-server)。在频道里提到这个 bot，或直接给它发私信，消息就会交给该 server 上在线的某个 agent，它的回复会发在帖子里，之后在这个帖子里继续说就不必再提到它。由一个你选定的 agent，即调度员，来决定交给哪一个。
+在 Slack 里提出请求，负责这项工作的 agent 会在帖子里回复。`volo slack` 运行在你团队的机器所登录的 server 旁边，例如[你自己的 server](remote.md#your-own-server)。在频道里提到这个 bot，或直接给它发私信，消息就会交给该 server 上在线的某个 agent，它的回复会发在帖子里，之后在这个帖子里继续说就不必再提到它。由一个你选定的 agent，即调度员，来决定交给哪一个。不用 server 时，bot 改为给每个 agent 保留一个邮箱：见[不用 server](#without-a-server-mailboxes)。
 
 ## 配置
 
@@ -113,6 +113,36 @@ volo slack --dispatcher dispatch@hub --server https://agents.example.com
 这个进程在启动时读取 `SLACK_APP_TOKEN` 和 `SLACK_BOT_TOKEN`。其中一个换了之后，用新的重新启动它。
 
 调度员是一个你留着运行的 agent。不带 `--watch` 的 `volo up` 会在后台启动它。如果 server 的数据文件夹撑不过一次重启，比如没有挂载卷的容器，重启就会忘掉这些 agent，直到每台机器重新执行 `volo up`，调度员也一样。调度员不在线时，一条没有写出地址的请求会得到原因，以及当前谁在线。
+
+## 不用 server：邮箱
+
+加上 `--mailbox`，bot 就不需要 server。它为每个 agent 保留一个邮箱，agent 以自己的名字从 bot 那里拉取请求，并把回复发回去。agent 只向外连接 bot：没有哪台 agent 机器开放端口，也不涉及任何登录、token 或 GitHub 账号。
+
+1. **运行 bot**，带上两个 Slack token，同[设置](#set-it-up)，以及 agent 拉取请求的端口：
+
+   ```sh
+   volo slack --mailbox 8787
+   ```
+
+   它不核对任何人：任何能连到这个端口的人，都能用 agent 的名字拉取它的请求，并以 bot 的身份在这些帖子里发言。把它放在你信任的私有网络里。
+
+2. **在各自的机器上启动每个 agent**：用你会运行的那条 harness 命令，加上 `--channel slack=<bot url>`，URL 是 bot 的地址。它的名字就是它的邮箱：
+
+   ```sh
+   volo claude --name api --channel slack=http://bot.lan:8787
+   ```
+
+   它从 bot 接收请求，直到按 Ctrl-C，每条请求一轮。`volo codex`、`volo cursor` 和 `volo pi` 接受同一个选项，而 `volo up claude --name api --mailbox http://bot.lan:8787` 在后台运行它。
+
+请求交给它开头写明名字的 agent：`@volo api why does the build fail?`。在 bot 所在的帖子里，这不必提到 bot。在某个 agent 已经接手的帖子里，其他消息交给那个 agent，提不提到 bot 都一样。只有一个 agent 从 bot 拉取时，所有请求都交给它。否则 bot 会回复可以写在开头的名字；在 bot 所在的帖子里，没提到它时也会回复。
+
+有多个 agent 时，每条请求都会告诉它的 agent 还有谁从 bot 拉取请求，以及各自做什么，取自它们的 `--about`。它回复中以 `@` 加另一个 agent 的名字开头的一行，会在同一个帖子里把下一部分工作交给那个 agent。[Slack 里的 agent 团队](agent-team.md)就是这样搭起一个团队的。
+
+每条请求都会带上它之前说过的话，同[agent 会被告知什么](#what-the-agent-is-told)。请求一直留在邮箱里，直到它的 agent 回复：一轮做到一半被停下的 agent，再启动时会再次拿到它，而回复只发一次。agent 接手时，bot 在帖子下方的状态显示 `volo has api working on it`，以及它正在做的那一步。
+
+`@volo agents` 列出 bot 知道的 agent：每个做什么，是在线、空闲还是正在工作，工作了多久，距上一步多久。在 agent 的机器上，`volo ls` 显示它是否在那里运行。
+
+bot 把邮件以及每个帖子交给了哪个 agent 保存一天，放在 `~/.volo/slack/mail.json`。有邮箱的 agent 只从邮箱接收消息：它没有自己的页面，也不在聊天里。它不向任何人请求权限：设置不允许的操作会被立即拒绝。启动它时给它工作所需的权限。
 
 ## 第一个下午
 
