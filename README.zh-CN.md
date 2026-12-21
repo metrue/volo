@@ -67,6 +67,7 @@ volo claude                        # the session you are working in becomes an a
 - [命令](docs/zh-CN/commands.md)：每条命令及其作用
 - [Channel](docs/zh-CN/channels.md)：用 `--channel` 为 agent 增加接收消息的途径，例如一个文件夹或你自己写的 channel
 - [Slack](docs/zh-CN/slack.md)：在 Slack 里提出请求，负责这项工作的 agent 会回复
+- [Slack 里的 agent 团队](docs/zh-CN/agent-team.md)：一组 agent 在同一个帖子里沿着循环把一个功能做完，人也在其中
 - [harness 命令](docs/zh-CN/harness.md)：harness 选项、session、接入你自己的 session、权限、沙箱
 - [安全与限制](docs/zh-CN/security.md)：每种凭证能访问什么，以及各项限制
 - [架构](docs/zh-CN/architecture.md)：CLI、server 和 harness 如何配合

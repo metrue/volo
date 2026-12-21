@@ -3,10 +3,13 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { UsageError } from '../commands/command.js'
 import type { ChannelFactory } from './channel.js'
+import { slack } from './slack.js'
 
 // A channel as --channel gives it: its name, and what follows it after "=". Several may be given in one, with commas.
 export type ChannelSpec = { name: string; value?: string }
 export const VOLO = 'volo'
+// The channels volo has, beside its servers.
+const BUILT_IN: Record<string, ChannelFactory> = { slack }
 
 export function channelSpecs(given: string[] = []): ChannelSpec[] {
   return given.flatMap((g) => g.split(',')).filter(Boolean).map((s) => {
@@ -17,9 +20,10 @@ export function channelSpecs(given: string[] = []): ChannelSpec[] {
 
 export const shownSpec = (s: ChannelSpec) => s.value === undefined ? s.name : `${s.name}=${s.value}`
 
-// The module of a channel volo does not have: a path when its name has a slash, otherwise the package
+// One of volo's channels, or the module of another: a path when its name has a slash, otherwise the package
 // volo-channel-<name>, found from the agent's folder.
 export async function loadChannel(spec: ChannelSpec, cwd: string): Promise<ChannelFactory> {
+  if (Object.hasOwn(BUILT_IN, spec.name)) return BUILT_IN[spec.name]
   const path = spec.name.includes('/'), shown = path ? spec.name : `volo-channel-${spec.name}`
   let made: unknown
   try {

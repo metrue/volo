@@ -6,8 +6,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { claude } from '../adapters/claude.js'
 import { cursor } from '../adapters/cursor.js'
-import type { Adapter } from '../adapters/index.js'
-import { ruleFor } from '../adapters/options.js'
+import { getAdapter, type Adapter } from '../adapters/index.js'
+import { ruleFor, valuesOf } from '../adapters/options.js'
 import { pi } from '../adapters/pi.js'
 import { Bridge, type Edges, type Listener } from '../live/bridge.js'
 import { addHooks, Cursor, CURSOR, dropHooks, plugin } from '../live/cursor.js'
@@ -15,7 +15,7 @@ import { CLAUDE } from '../live/hooks.js'
 import { config } from '../live/mcp.js'
 import { live as session, type Texts } from '../live/session.js'
 import { harnessEnv } from '../process.js'
-import type { Harness } from '../protocol/types.js'
+import { isHarness, type Harness } from '../protocol/types.js'
 import { registerWorker } from '../servers/local.js'
 import { lockAgent, logFile, readAgent, removeAgent, scratchDir, startedAt, writeAgent, type AgentState } from '../state/agents.js'
 import { ensureDir } from '../state/files.js'
@@ -27,8 +27,10 @@ import { chatLink, onEvery, parseOptions, Refusal, type Io } from './command.js'
 import { openLog } from './detach.js'
 import { enrol, serving, unserved, voloChannels } from './links.js'
 import { addressOf, agentsIn, asName, liveNameFor } from './names.js'
+import { shown, up } from './up.js'
 
-const OPTIONS = { name: { type: 'string' }, machine: { type: 'string' }, 'messages-only': { type: 'boolean' } } as const
+const OPTIONS = { name: { type: 'string' }, machine: { type: 'string' }, 'messages-only': { type: 'boolean' },
+  channel: { type: 'string', multiple: true }, about: { type: 'string' } } as const
 const HOOKS = ['UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure',
   'Interrupt', 'Notification', 'SessionEnd', 'CwdChanged']
 // The harness starts after this at most, joined or not: the rest of the joining goes on beside it.
@@ -57,10 +59,11 @@ const JOINABLE: Record<string, Joinable> = {
   cursor: { adapter: cursor, texts: CURSOR, launch: launchCursor },
 }
 
-// volo [--name <name>] [--machine <m>] [--messages-only] <claude|pi|cursor> [its options]: where the harness word is, or -1.
+// volo [--name <name>] [--machine <m>] [--messages-only] [--channel <channel>]... <harness> [its options]: where the harness
+// word is, or -1.
 export function harnessAt(argv: string[]): number {
   for (let i = 0; i < argv.length; i++) {
-    if (Object.hasOwn(JOINABLE, argv[i])) return i
+    if (isHarness(argv[i])) return i
     const [option, value] = argv[i].startsWith('--') ? argv[i].slice(2).split(/=(.*)/s) : []
     if (!option || !Object.hasOwn(OPTIONS, option)) return -1
     if (OPTIONS[option as keyof typeof OPTIONS].type === 'string' && value === undefined) i++
@@ -80,7 +83,7 @@ export function sessionName(options: string[]): string | undefined {
   return given
 }
 
-type Ours = { name?: string; machine?: string; 'messages-only'?: boolean }
+type Ours = { name?: string; machine?: string; 'messages-only'?: boolean; channel?: string[]; about?: string }
 
 // volo's options that the harness does not have, wherever they are given: "volo pi --messages-only" as
 // "volo --messages-only pi", and "volo cursor --name api" as "volo --name api cursor", since Cursor names no session.
@@ -90,7 +93,8 @@ export function voloOptions(options: string[], names = true): { ours: Ours; opti
     const [option, value] = options[i].split(/=(.*)/s)
     if (option === '--') { rest.push(...options.slice(i)); break }
     if (option === '--messages-only' && value === undefined) ours['messages-only'] = true
-    else if (option === '--machine') ours.machine = value ?? options[++i]
+    else if (option === '--machine' || option === '--about') ours[option.slice(2) as 'machine' | 'about'] = value ?? options[++i]
+    else if (option === '--channel') (ours.channel ??= []).push(value ?? options[++i])
     else if (!names && (option === '--name' || option === '-n')) ours.name = value ?? options[++i]
     else rest.push(options[i])
   }
@@ -193,13 +197,28 @@ function run(command: string, args: string[], io: Io): Promise<Exit> {
   })
 }
 
+// volo <harness> [its options] --channel <channel>...: the harness serves its channels, a turn for each message, in the
+// foreground, as "volo up --watch" does. It is named as asked, else after Claude Code's --agent, else as up names it.
+// --new starts it on a new conversation, as with up.
+function channelAgent(adapter: Adapter, given: string[], values: Ours, io: Io): Promise<number> {
+  const options = given.filter((o) => o !== '--new'), named = sessionName(options) ?? valuesOf(options, ['--agent']).at(-1)
+  const name = values.name ?? (named && asName(named))
+  return up([shown([adapter.command, ...options]), ...name ? ['--name', name] : [], ...values.machine ? ['--machine', values.machine] : [],
+    ...values.about === undefined ? [] : ['--about', values.about], ...given.includes('--new') ? ['--new'] : [],
+    ...values.channel!.flatMap((c) => ['--channel', c]), '--watch'], io)
+}
+
 // Runs a session of the harness on this terminal as usual, as an agent: messages from the chat come in while it is idle,
 // and turns typed in it are copied to the chat. Whatever keeps volo from joining, the harness starts. Only a session with
 // a terminal for its input and output is joined.
 export async function live(argv: string[], io: Io): Promise<number> {
-  const at = harnessAt(argv), h = JOINABLE[argv[at]], { harness, command } = h.adapter
-  const before = parseOptions(argv.slice(0, at), OPTIONS).values, { ours, options: theirs } = voloOptions(argv.slice(at + 1), h.adapter.takes.includes('--name'))
-  const values = { ...ours, ...before }
+  const at = harnessAt(argv), adapter = getAdapter(argv[at])
+  const before = parseOptions(argv.slice(0, at), OPTIONS).values, { ours, options: theirs } = voloOptions(argv.slice(at + 1), adapter.takes.includes('--name'))
+  const values = { ...ours, ...before, channel: [...before.channel ?? [], ...ours.channel ?? []] }
+  if (values.channel.length) return channelAgent(adapter, theirs, values, io)
+  const h = JOINABLE[argv[at]]
+  if (!h) throw new Refusal(`volo ${argv[at]} takes its messages from channels only: add --channel <name>[=<value>], or serve it with "volo up ${argv[at]}".`)
+  const { harness, command } = h.adapter
   const named = sessionName(theirs)
   // One name for both: the session takes the agent's when only volo was given one.
   const options = values.name && !named && h.adapter.takes.includes('--name') ? [...theirs, '--name', values.name] : theirs
@@ -224,7 +243,7 @@ export async function live(argv: string[], io: Io): Promise<number> {
   const quiet: Io = { ...io, isTTY: false, stdout: (s) => writeSync(fd, s), stderr: (s) => writeSync(fd, s) }
   const unregister = registerWorker({ id })
   const leave = () => { unregister(); bridge.close(); launch.undo?.(); release() }
-  const joining = enrolLive(quiet, saved, { name, machine, cwd, harness }).catch((e: Error) => e)
+  const joining = enrolLive(quiet, saved, { name, machine, cwd, harness, about: values.about }).catch((e: Error) => e)
   const early = await Promise.race([joining, sleep(JOIN_MS)])
   if (early instanceof Error) {
     for (const line of early.message.split('\n')) io.stderr(`volo: ${line}\n`)
@@ -279,8 +298,8 @@ async function prepare(given: string | undefined, machine: string, cwd: string, 
 type Joined = Awaited<ReturnType<typeof enrolLive>>
 
 // Enrols the agent as live and saves it; throws when no server serves it.
-async function enrolLive(io: Io, saved: AgentState | undefined, a: { name: string; machine: string; cwd: string; harness: Harness }) {
-  const { about } = resolveAbout(undefined, saved, a.cwd)
+async function enrolLive(io: Io, saved: AgentState | undefined, a: { name: string; machine: string; cwd: string; harness: Harness; about?: string }) {
+  const { about } = resolveAbout(a.about, saved, a.cwd)
   const { enrolled, problems } = await enrol(io, saved, { ...a, version: VERSION, rooms: true, live: true, about })
   const r = serving(io, enrolled, problems, true)
   const id = `${a.name}-${a.machine}`

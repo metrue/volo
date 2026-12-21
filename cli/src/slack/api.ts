@@ -31,6 +31,8 @@ export function parts(text: string, max = PART_CHARS): string[] {
 // A thread the bot writes in. say posts what stays, in parts when it is long. show sets the bot's status there, the
 // line Slack keeps under a thread as the bot's name and then the status. Slack drops a status when the bot posts, and
 // after two minutes, so one that stays is set again. clear takes it away at once, and logs it when Slack will not.
+// A Slack thread: its channel, and the ts of the message that starts it.
+export type Where = { channel: string; thread: string }
 type Thread = { say: (text: string) => Promise<void>; show: (status: string) => Promise<void>; clear: () => Promise<void> }
 export type Threads = (channel: string, thread: string) => Thread
 

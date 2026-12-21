@@ -25,7 +25,8 @@ test.each([
   [['up', 'claude'], -1],
   [['--new', 'claude'], -1],
   [['--name'], -1],
-  [['codex'], -1],
+  [['codex'], 0],
+  [['--channel', 'slack=http://bot:8787', 'codex'], 2],
 ])('the harness word of %j is at %i', (argv, at) => { expect(harnessAt(argv)).toBe(at) })
 
 test.each([

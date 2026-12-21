@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { loginNeeded, permissionsSaid, resolveHarness, type Adapter } from '../adapters/index.js'
-import { checkOptions } from '../adapters/options.js'
+import { checkOptions, valuesOf } from '../adapters/options.js'
 import { HARNESS_NAMES } from '../protocol/types.js'
 import { channelSpecs, loadChannel, shownSpec, VOLO } from '../channels/index.js'
 import { registerWorker } from '../servers/local.js'
@@ -92,7 +92,8 @@ export async function up(argv: string[], io: Io): Promise<number> {
     const onServers = others.length < specs.length || !others.length || Boolean(values.server?.length), named = others.map(shownSpec)
     const factories = await Promise.all(others.map((c) => loadChannel(c, cwd)))
     const added = servers.map((s) => loggedIn(s, io))
-    const { about, owned, from } = resolveAbout(values.about, saved, cwd)
+    const role = adapter.harness === 'claude' ? valuesOf(options, ['--agent']).at(-1) : undefined
+    const { about, owned, from } = resolveAbout(values.about, saved, cwd, role)
 
     // The worker startDetached forks has its launcher waiting on onReady.
     if (!values.watch && !io.onReady) return await startDetached(argv, io)

@@ -65,7 +65,7 @@ export class ServerClient {
     this.base = url.replace(/\/+$/, '')
   }
 
-  private async call(token: string | undefined, method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+  async call(token: string | undefined, method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     const url = this.base + path
     let res: Response
     try {
